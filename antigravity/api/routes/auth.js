@@ -88,10 +88,29 @@ async function completarLogin(negocio, res) {
     });
 }
 
+class Error2FAIlegible extends Error {}
+// Responde el caso anterior; devuelve false si el error es otro.
+function responder2FAIlegible(res, error) {
+    if (!(error instanceof Error2FAIlegible)) return false;
+    res.status(409).json({
+        error: 'El servidor no puede leer tu app autenticadora porque cambió su clave. Entra con uno de tus códigos de respaldo y vuelve a configurar la verificación en dos pasos.',
+        codigo: '2FA_ILEGIBLE'
+    });
+    return true;
+}
+
 // Valida un código TOTP o de respaldo contra la cuenta. Devuelve true/false y consume lo usado.
 async function validarSegundoFactor(negocio, codigo) {
     if (!negocio.totp_secret) return false;
-    const paso = totp.verificarCodigo(totp.descifrar(negocio.totp_secret), codigo, { ultimoPaso: negocio.totp_ultimo_paso });
+    // El secreto está cifrado con TOTP_ENC_KEY (o JWT_SECRET). Si esa clave cambia en el servidor ya no se puede
+    // leer; los códigos de respaldo se guardan como huella, no cifrados, así que deben seguir sirviendo.
+    let secreto = null;
+    try {
+        secreto = totp.descifrar(negocio.totp_secret);
+    } catch (_) {
+        console.error(`[Auth] No se puede leer el secreto 2FA de la cuenta ${negocio.id}: ¿cambió TOTP_ENC_KEY o JWT_SECRET? Solo sirven los códigos de respaldo.`);
+    }
+    const paso = secreto === null ? null : totp.verificarCodigo(secreto, codigo, { ultimoPaso: negocio.totp_ultimo_paso });
     if (paso !== null) {
         // UPDATE condicional: si dos peticiones llegan a la vez con el mismo código, solo una gana.
         const [r] = await pool.query(
@@ -103,7 +122,12 @@ async function validarSegundoFactor(negocio, codigo) {
     let hashes = [];
     try { hashes = JSON.parse(negocio.totp_backup_codes || '[]'); } catch (_) { /* sin respaldo */ }
     const resto = totp.consumirCodigoRespaldo(hashes, codigo);
-    if (!resto) return false;
+    if (!resto) {
+        // Un código de la app (6 dígitos) nunca podrá validar: se explica y no cuenta como intento fallido,
+        // para no bloquear la cuenta. Un código de respaldo equivocado sí cuenta, como siempre.
+        if (secreto === null && /^\d{6}$/.test(String(codigo || '').replace(/\s/g, ''))) throw new Error2FAIlegible();
+        return false;
+    }
     const [r] = await pool.query(
         'UPDATE negocios SET totp_backup_codes = ? WHERE id = ? AND totp_backup_codes = ?',
         [JSON.stringify(resto), negocio.id, negocio.totp_backup_codes]
@@ -276,6 +300,7 @@ router.post('/login/2fa', [
         }
         return await completarLogin(negocio, res);
     } catch (error) {
+        if (responder2FAIlegible(res, error)) return;
         console.error('[Auth] Error en login 2FA:', error);
         res.status(500).json({ error: 'Error al verificar el código' });
     }
@@ -355,6 +380,7 @@ router.post('/2fa/desactivar', verificarAuth, twoFactorRateLimit, async (req, re
         avisarPorCorreo('dos_factores_desactivado', n.email_dueno, {});
         res.json({ activo: false });
     } catch (error) {
+        if (responder2FAIlegible(res, error)) return;
         console.error('[Auth] Error desactivar 2FA:', error);
         res.status(500).json({ error: 'No se pudo desactivar' });
     }
@@ -371,6 +397,7 @@ router.post('/2fa/codigos-respaldo', verificarAuth, twoFactorRateLimit, async (r
         await pool.query('UPDATE negocios SET totp_backup_codes = ? WHERE id = ?', [JSON.stringify(hashes), n.id]);
         res.json({ codigos_respaldo: claros });
     } catch (error) {
+        if (responder2FAIlegible(res, error)) return;
         console.error('[Auth] Error regenerando códigos:', error);
         res.status(500).json({ error: 'No se pudieron generar los códigos' });
     }

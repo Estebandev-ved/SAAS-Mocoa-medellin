@@ -151,3 +151,40 @@ test('5 códigos 2FA incorrectos bloquean la cuenta', async () => {
     assert.equal(ultimo.status, 403);
     assert.equal(negocio.cuenta_bloqueada, 1);
 });
+
+test('si cambia la clave del servidor: el código de la app avisa sin contar fallos y el de respaldo sigue sirviendo', async () => {
+    Object.assign(negocio, { intentos_login_fallidos: 0, cuenta_bloqueada: 0, totp_activo: 0, totp_secret: null, totp_backup_codes: null, totp_ultimo_paso: null });
+    const previa = (await login()).data.token;
+    const s = await post('/2fa/setup', {}, previa);
+    const activado = await post('/2fa/activar', { codigo: totp.codigoEnPaso(s.data.secreto, totp.pasoActual()) }, previa);
+    const codigos = activado.data.codigos_respaldo;
+
+    process.env.TOTP_ENC_KEY = 'otra-llave-distinta';   // el secreto guardado ya no se puede descifrar
+    const prev = console.error; console.error = () => {};
+    try {
+        const { data } = await login();
+        for (let i = 0; i < 6; i++) {
+            const app = await post('/login/2fa', { token_2fa: data.token_2fa, codigo: totp.codigoEnPaso(s.data.secreto, totp.pasoActual() + 1) });
+            assert.equal(app.status, 409);
+            assert.equal(app.data.codigo, '2FA_ILEGIBLE');
+        }
+        assert.equal(negocio.intentos_login_fallidos, 0, 'el código de la app no cuenta como fallo');
+        assert.equal(negocio.cuenta_bloqueada, 0);
+
+        const malo = await post('/login/2fa', { token_2fa: data.token_2fa, codigo: 'ZZZZ-ZZZZ' });
+        assert.equal(malo.status, 401);
+        assert.equal(negocio.intentos_login_fallidos, 1, 'un código de respaldo equivocado sí cuenta');
+
+        const bueno = await post('/login/2fa', { token_2fa: data.token_2fa, codigo: codigos[0] });
+        assert.equal(bueno.status, 200);
+        assert.ok(bueno.data.token);
+
+        // Salida: con la sesión y otro código de respaldo puede desactivarla y volver a configurarla.
+        const quitar = await post('/2fa/desactivar', { password: 'Clave2026x', codigo: codigos[1] }, bueno.data.token);
+        assert.equal(quitar.status, 200);
+        assert.equal(negocio.totp_activo, 0);
+    } finally {
+        console.error = prev;
+        delete process.env.TOTP_ENC_KEY;
+    }
+});
