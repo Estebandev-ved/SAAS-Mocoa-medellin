@@ -190,8 +190,23 @@ function secureErrorHandler(err, req, res, next) {
 // quedaba bloqueado por CORS sin ningún error visible para el usuario.
 const DEV_LOCALHOST_ORIGIN = /^http:\/\/localhost:\d+$/;
 
+// La caja (otro dominio) deja entrar con correo y contraseña de Antigravity, así que su pantalla llama a esta API.
+// Salen de CAJA_URL y, si la caja se abre desde más dominios, de CAJA_ORIGENES (separados por coma).
+function origenesDeLaCaja(env = process.env) {
+    const lista = [env.CAJA_URL, ...String(env.CAJA_ORIGENES || '').split(',')];
+    return lista.map((texto) => {
+        try {
+            const url = new URL(String(texto || '').trim());
+            return /^https?:$/.test(url.protocol) ? url.origin : null;
+        } catch {
+            return null;
+        }
+    }).filter(Boolean);
+}
+
 function isAllowedOrigin(origin) {
     if (!origin) return false;
+    if (origenesDeLaCaja().includes(origin)) return true;
     if (process.env.NODE_ENV === 'production') {
         const allowed = [
             'https://antigravity.co',
@@ -246,6 +261,7 @@ function isTokenBlacklisted(token) {
 }
 
 module.exports = {
+    origenesDeLaCaja,
     helmetConfig,
     apiRateLimit,
     loginRateLimit,

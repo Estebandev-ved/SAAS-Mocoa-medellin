@@ -15,7 +15,9 @@ const router = express.Router();
 
 const ISSUER = 'antigravity';
 const AUDIENCE = 'caja';
-const EXPIRA_EN = '12h';
+// Desde la pantalla de la caja se entra con correo y contraseña: con 12 horas habría que escribirlos todos los días.
+// Dura lo mismo que la sesión del panel; CAJA_TOKEN_EXPIRA lo cambia (p. ej. 12h, 3d).
+const EXPIRA_EN = '7d';
 
 // billing.calcularEstado distingue 5 estados; la caja solo entiende 3.
 //   trial      -> trial
@@ -60,6 +62,12 @@ function parsearEnlaces(texto) {
 // El negocio 1 de la caja es el del dueño (el del PIN). Si una cuenta de Antigravity cualquiera tuviera el id 1,
 // entraría a esos datos: por eso nadie llega al negocio reservado si no está enlazado a propósito.
 const NEGOCIO_RESERVADO_POR_DEFECTO = 1;
+
+// Solo horas o días (12h, 7d); cualquier otra cosa se ignora para no emitir accesos de duración rara.
+function duracion(texto) {
+    const limpio = String(texto || '').trim();
+    return /^[1-9]\d{0,2}[hd]$/.test(limpio) ? limpio : EXPIRA_EN;
+}
 
 // Fábrica para poder probar el handler sin base de datos ni servidor.
 function crearTokenHandler({ pool = db, env = process.env, ahora = () => new Date() } = {}) {
@@ -115,7 +123,7 @@ function crearTokenHandler({ pool = db, env = process.env, ahora = () => new Dat
             const token = jwt.sign(
                 { negocio_id: negocioCaja, nombre, plan, estado, vigente_hasta },
                 secreto,
-                { algorithm: 'HS256', issuer: ISSUER, audience: AUDIENCE, expiresIn: EXPIRA_EN }
+                { algorithm: 'HS256', issuer: ISSUER, audience: AUDIENCE, expiresIn: duracion(env.CAJA_TOKEN_EXPIRA) }
             );
 
             // El token va en el fragmento (#), no en el query: el fragmento no viaja

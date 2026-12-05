@@ -2,6 +2,13 @@
 
 ---
 
+## Avances 2026-12-05 (Caja y cuenta)
+- [x] Códigos de respaldo 2FA siguen sirviendo si cambia la clave; `TOTP_ENC_KEY` creada en Railway.
+- [x] `CAJA_JWT_SECRET` igualada en API y Caja (comprobada con `caja-check.js`).
+- [x] Caja: entrar con correo y contraseña de Antigravity (rama local `entrar-con-antigravity` de granizados-caja). API: `CAJA_ORIGENES`, acceso de 7 días.
+- [ ] Publicar ambos cambios y poner `CAJA_ORIGENES` (API) y `ANTIGRAVITY_API_URL` (Caja) en Railway.
+- [ ] Probar la entrada en producción y recién ahí poner `PIN_DUENO=false` en la Caja.
+
 ## 📅 Plan para Hoy: 2026-11-26
 
 ### ⭐ Prioridad de hoy (dejado por el cierre del 25 nov)

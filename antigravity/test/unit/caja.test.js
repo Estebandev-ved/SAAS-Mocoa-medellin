@@ -98,15 +98,15 @@ test('canceló pero el ciclo pagado sigue vigente => activo hasta el fin del cic
     assert.equal(r.vigente_hasta, EN_10_DIAS.toISOString());
 });
 
-test('el token expira a las 12 horas', async () => {
+test('el token dura 7 días, como la sesión del panel', async () => {
     const { body } = await llamar({ fila: FILA_ACTIVA });
     const { iat, exp } = jwt.verify(body.token, SECRETO);
-    assert.equal(exp - iat, 12 * 60 * 60);
+    assert.equal(exp - iat, 7 * 24 * 60 * 60);
 
     // Y una vez pasadas las 12 h, la verificación lo rechaza.
-    const pasadas12h = Math.floor(Date.now() / 1000) + 12 * 60 * 60 + 5;
+    const yaVencido = Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60 + 5;
     assert.throws(
-        () => jwt.verify(body.token, SECRETO, { clockTimestamp: pasadas12h }),
+        () => jwt.verify(body.token, SECRETO, { clockTimestamp: yaVencido }),
         { name: 'TokenExpiredError' }
     );
 });
