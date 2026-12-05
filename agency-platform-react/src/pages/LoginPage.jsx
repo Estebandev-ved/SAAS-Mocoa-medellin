@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { AVISO_SESION_VENCIDA } from '../services/sesionVencida';
 import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
@@ -9,7 +10,10 @@ const LoginPage = () => {
     const [password, setPassword] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
-    
+    // Si llegó aquí porque su sesión venció, se le dice (si no, parece que la app lo sacó sin razón).
+    const [sesionVencio] = useState(() => sessionStorage.getItem(AVISO_SESION_VENCIDA) === '1');
+    useEffect(() => { sessionStorage.removeItem(AVISO_SESION_VENCIDA); }, []);
+
     const [token2fa, setToken2fa] = useState(null);
     const [codigo, setCodigo] = useState('');
 
@@ -70,6 +74,11 @@ const LoginPage = () => {
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-6">
+                    {sesionVencio && !error && (
+                        <p role="status" className="bg-warn/15 text-warn-text p-4 rounded-xl text-sm">
+                            Tu sesión venció. Vuelve a iniciar sesión para continuar.
+                        </p>
+                    )}
                     {error && (
                         <motion.div 
                             initial={{ opacity: 0, x: -10 }}

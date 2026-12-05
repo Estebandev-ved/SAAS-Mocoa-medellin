@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import api, { authService } from '../services/api';
+import { EVENTO_SESION_VENCIDA } from '../services/sesionVencida';
 
 const AuthContext = createContext();
 
@@ -82,6 +83,13 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('antigravity_token');
     localStorage.removeItem('antigravity_user');
   };
+
+  // La API avisó que la sesión ya no sirve (venció o se revocó): se cierra y las pantallas privadas van a /login.
+  useEffect(() => {
+    const cerrar = () => { setToken(null); setUser(null); };
+    window.addEventListener(EVENTO_SESION_VENCIDA, cerrar);
+    return () => window.removeEventListener(EVENTO_SESION_VENCIDA, cerrar);
+  }, []);
 
   const updateUser = (updates) => {
     setUser(prev => {

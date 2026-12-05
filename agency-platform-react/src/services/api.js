@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { sesionYaNoSirve, EVENTO_SESION_VENCIDA, AVISO_SESION_VENCIDA } from './sesionVencida';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3002/api';
 
@@ -17,6 +18,19 @@ api.interceptors.request.use((config) => {
     }
     return config;
 }, (error) => {
+    return Promise.reject(error);
+});
+
+// Sesión vencida: se borra y se avisa a la app (AuthContext la cierra y la pantalla pasa a "Iniciar sesión").
+// No se redirige a la fuerza: en las páginas públicas el visitante se queda donde está.
+api.interceptors.response.use((response) => response, (error) => {
+    const enviado = String(error?.config?.headers?.Authorization || '').replace(/^Bearer /, '');
+    if (sesionYaNoSirve(error, enviado, localStorage.getItem('antigravity_token'))) {
+        localStorage.removeItem('antigravity_token');
+        localStorage.removeItem('antigravity_user');
+        sessionStorage.setItem(AVISO_SESION_VENCIDA, '1');
+        window.dispatchEvent(new Event(EVENTO_SESION_VENCIDA));
+    }
     return Promise.reject(error);
 });
 
