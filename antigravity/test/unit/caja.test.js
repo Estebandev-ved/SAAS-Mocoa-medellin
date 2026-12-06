@@ -175,3 +175,16 @@ test('CAJA_NEGOCIO_RESERVADO cambia o apaga el negocio reservado', async () => {
     assert.equal((await negocioDelToken({ negocio: { id: 1 }, env: { ...ENV, CAJA_NEGOCIO_RESERVADO: '0' } })).negocio, 1);
     assert.equal((await negocioDelToken({ negocio: { id: 5 }, env: { ...ENV, CAJA_NEGOCIO_RESERVADO: '5' } })).status, 403);
 });
+
+test('la huella permite comparar claves sin mostrarlas y avisa de errores al copiarlas', () => {
+    const { huellaDeClave } = require('../../api/routes/caja');
+    const clave = 'a1b2c3d4'.repeat(8);
+    const texto = huellaDeClave(clave);
+    assert.match(texto, /^64 caracteres, huella [0-9a-f]{8}$/);
+    assert.ok(!texto.includes('a1b2c3d4a1'));
+    assert.notEqual(huellaDeClave(clave + 'x'), texto);
+    assert.match(huellaDeClave(` ${clave}
+`), /espacios/);
+    assert.match(huellaDeClave(`"${clave}"`), /comillas/);
+    assert.match(huellaDeClave('${{otra.CAJA_JWT_SECRET}}'), /no se resolvió/);
+});

@@ -2,6 +2,7 @@
 //   node caja-check.js https://caja.tudominio.co
 // La clave se pide aquí y NO se envía a ningún lado: con ella solo se firma un acceso de 1 minuto, igual al que
 // hace Antigravity, y se le pregunta a la Caja si lo acepta. Solo lee; no cambia nada.
+const crypto = require('crypto');
 const readline = require('readline');
 const jwt = require('jsonwebtoken');
 
@@ -23,7 +24,7 @@ function preguntarOculto(texto) {
 (async () => {
     const clave = await preguntarOculto('Pega la clave CAJA_JWT_SECRET y pulsa Enter (no se va a ver): ');
     if (!clave) return console.log('No pegaste nada.');
-    console.log(`Recibí ${clave.length} caracteres.`);
+    console.log(`Recibí ${clave.length} caracteres, huella ${crypto.createHash('sha256').update(clave).digest('hex').slice(0, 8)}.`);
     if (clave !== clave.trim()) console.log('⚠ La clave trae espacios al principio o al final. Quítalos en Railway.');
     if (clave.length < 32) console.log('⚠ Debe tener al menos 32 caracteres.');
 

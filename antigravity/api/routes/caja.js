@@ -4,6 +4,7 @@
 // (CAJA_JWT_SECRET, distinto de JWT_SECRET — la caja nunca debe poder forjar ni
 // aceptar tokens del panel).
 const express = require('express');
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const db = require('../../db/config');
 const { verificarAuth } = require('../middleware/auth');
@@ -69,6 +70,18 @@ function duracion(texto) {
     return /^[1-9]\d{0,2}[hd]$/.test(limpio) ? limpio : EXPIRA_EN;
 }
 
+// Para saber si la API y la caja usan la misma clave sin mostrarla: largo y 8 letras de su resumen SHA-256.
+// `node caja-check.js` calcula la misma huella con la clave de la caja.
+function huellaDeClave(secreto) {
+    const texto = String(secreto);
+    const avisos = [];
+    if (texto !== texto.trim()) avisos.push('tiene espacios o saltos de línea en los bordes');
+    if (/^["']|["']$/.test(texto)) avisos.push('tiene comillas');
+    if (texto.includes('${{')) avisos.push('la referencia de Railway no se resolvió');
+    const huella = crypto.createHash('sha256').update(texto).digest('hex').slice(0, 8);
+    return `${texto.length} caracteres, huella ${huella}${avisos.length ? ' (OJO: ' + avisos.join(', ') + ')' : ''}`;
+}
+
 // Fábrica para poder probar el handler sin base de datos ni servidor.
 function crearTokenHandler({ pool = db, env = process.env, ahora = () => new Date() } = {}) {
     return async function emitirTokenCaja(req, res) {
@@ -126,6 +139,8 @@ function crearTokenHandler({ pool = db, env = process.env, ahora = () => new Dat
                 { algorithm: 'HS256', issuer: ISSUER, audience: AUDIENCE, expiresIn: duracion(env.CAJA_TOKEN_EXPIRA) }
             );
 
+            console.log(`[Caja] Acceso firmado para el negocio ${negocioCaja} con una clave de ${huellaDeClave(secreto)}`);
+
             // El token va en el fragmento (#), no en el query: el fragmento no viaja
             // al servidor de la caja ni queda en sus logs de acceso.
             res.json({ token, url: urlCaja.replace(/\/+$/, '') + '/#token=' + token });
@@ -142,3 +157,4 @@ module.exports = router;
 module.exports.crearTokenHandler = crearTokenHandler;
 module.exports.estadoParaCaja = estadoParaCaja;
 module.exports.parsearEnlaces = parsearEnlaces;
+module.exports.huellaDeClave = huellaDeClave;
