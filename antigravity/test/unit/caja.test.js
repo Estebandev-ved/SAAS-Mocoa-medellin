@@ -252,3 +252,56 @@ test('analíticas: si la caja falla se responde 502 sin filtrar el detalle', asy
     assert.equal(body.codigo, 'CAJA_NO_RESPONDE');
     assert.ok(!/500/.test(body.error));
 });
+
+// ── Portada del panel (lo de hoy) ────────────────────────────────────────────────────────────────────────
+const { crearHoyHandler, resumenDeHoy } = require('../../api/routes/caja');
+
+test('hoy: recorta el estado de la caja a lo que muestra la portada', () => {
+    const r = resumenDeHoy({
+        perfil: '{"nombre":"Ana","color":"azul"}', dia: '2026-10-01',
+        hoy: { total: 50000, nequi: 20000, efectivo: 30000, unidades: 6, ganancia: 28000, gastos: 1000, costo: 9, porSabor: [1, 2, 3, 4, 5, 6, 7] },
+        meta: { valor: 10, racha: 3 },
+        ultimas: [1, 2, 3, 4, 5, 6, 7, 8],
+        productos: [
+            { id: 1, sabor: 'Mango', nombre: 'Mango', stock: 1, stockMinimo: 3, activo: true },
+            { id: 2, sabor: 'Café', nombre: 'Café', stock: 9, stockMinimo: 3, activo: true },
+            { id: 3, sabor: 'Viejo', nombre: 'Viejo', stock: 0, stockMinimo: 3, activo: false },
+            { id: 4, sabor: 'Fresa', nombre: 'Fresa', stock: 0, stockMinimo: 2, activo: true },
+        ],
+    });
+    assert.equal(r.perfil, '{"nombre":"Ana","color":"azul"}');
+    assert.equal(r.hoy.porSabor.length, 5);
+    assert.equal(r.hoy.costo, undefined);
+    assert.equal(r.ultimas.length, 6);
+    assert.deepEqual(r.porAcabar.map((p) => p.nombre), ['Fresa', 'Mango']);
+    assert.deepEqual(r.meta, { valor: 10, racha: 3 });
+});
+
+test('hoy: una caja recién estrenada no rompe la portada', () => {
+    const r = resumenDeHoy({});
+    assert.equal(r.perfil, null);
+    assert.equal(r.hoy.total, 0);
+    assert.deepEqual(r.porAcabar, []);
+});
+
+test('hoy: pide /api/estado a la caja con el negocio correcto y no deja pasar planes sin caja', async () => {
+    const llamadas = [];
+    const pedir = async (url, o) => { llamadas.push({ url, auth: o.headers.Authorization }); return { ok: true, status: 200, json: async () => ({ hoy: { total: 5 } }) }; };
+    const armar = (plan) => ({
+        handler: crearHoyHandler({ pool: poolFalso(FILA_ACTIVA), env: ENV, ahora: () => AHORA, pedir }),
+        req: { query: {}, negocio: { id: 42, nombre: 'Tienda de Ana', email: 'a@b.co', plan } },
+    });
+    const res = () => ({ statusCode: 200, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } });
+
+    const bueno = armar('emprendedor'); const r1 = res();
+    await bueno.handler(bueno.req, r1);
+    assert.equal(r1.statusCode, 200);
+    assert.equal(r1.body.hoy.total, 5);
+    assert.equal(llamadas[0].url, 'https://caja.example.test/api/estado');
+    assert.equal(jwt.decode(llamadas[0].auth.replace('Bearer ', '')).negocio_id, 42);
+
+    const malo = armar('starter'); const r2 = res(); llamadas.length = 0;
+    await malo.handler(malo.req, r2);
+    assert.equal(r2.statusCode, 403);
+    assert.equal(llamadas.length, 0);
+});

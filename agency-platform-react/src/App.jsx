@@ -27,7 +27,7 @@ import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import { OlvidePasswordPage, RestablecerPasswordPage } from './pages/RecuperarPasswordPage';
 import InfoPage from './pages/InfoPage';
-import Dashboard from './pages/Dashboard';
+import InicioPage from './pages/InicioPage';
 import ConversacionesPage from './pages/ConversacionesPage';
 import PedidosPage from './pages/PedidosPage';
 import ClientesPage from './pages/ClientesPage';
@@ -141,7 +141,7 @@ function App() {
               <Route element={<AppShell />}>
                 {/* SeccionLayout dibuja las pestañas de la sección (Ventas, Productos, Marketing…) sobre cada pantalla */}
                 <Route element={<SeccionLayout />}>
-                <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/dashboard" element={<InicioPage />} />
                 <Route path="/bienvenida" element={<BienvenidaPage />} />
                 <Route path="/conversaciones" element={<ConversacionesPage />} />
                 <Route path="/pedidos" element={<PedidosPage />} />

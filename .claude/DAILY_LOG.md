@@ -22,6 +22,8 @@
 - [x] **Mismo nombre en Antigravity y en la Caja** (sin publicar todavía): con la cuenta de Antigravity la caja usa el nombre del negocio de allá (arriba, Bienvenida, Ajustes → Perfil de solo lectura) y lo guarda en el perfil para los trabajadores. 168 pruebas y build bien. Cambiar el nombre en Antigravity se ve en la caja al volver a entrar (el acceso dura 7 días).
 - [ ] Publicar ambas cosas (pide tu OK): API → rama `caja-emprendedor` (Railway) + Vercel "Promote to Production"; Caja → `main`. Después probar con una cuenta Emprendedor real que `/api/caja/analiticas` responda.
 - [ ] Rendimiento del bot / otras pantallas del panel que no aplican al plan Caja: revisar cuáles ocultar.
+- [x] **Pulido visual del panel para planes con caja** (sin publicar todavía): Estadísticas rediseñadas (ganancia destacada, mejor día/hora pico resaltados con frase, barra Nequi/efectivo, productos con barra); **portada propia** para Emprendedor/Universitario (`InicioCaja`: vendido hoy, anillo de meta, más vendido, últimas ventas, por acabarse; API `GET /api/caja/hoy`); **el panel toma el color que el negocio escogió en su caja** (`ColorNegocio`, se recuerda para no parpadear); **pantallas de entrada** con marco de marca (`AuthLayout`) en Iniciar sesión y Crear cuenta, y colores fijos del registro pasados al tema. Probado en computador y celular con datos de ejemplo; 265 pruebas de la API bien y build bien.
+- [ ] Publicar este pulido (API → `caja-emprendedor`, Vercel "Promote to Production").
 - [ ] Siguiente idea: logo propio del negocio.
 - [ ] Primer día fácil (cargar productos por plantilla o Excel): quedó pendiente, el usuario pidió antes el rediseño de Ajustes.
 

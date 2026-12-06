@@ -4,7 +4,8 @@ import { limpiarCodigoApp, formatearCodigoRespaldo } from '../services/codigo2fa
 import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
-import { Lock, Mail, ArrowRight, Loader2, AlertCircle, Layers, ShieldCheck } from 'lucide-react';
+import { Lock, Mail, ArrowRight, Loader2, AlertCircle, ShieldCheck } from 'lucide-react';
+import AuthLayout from '../components/AuthLayout';
 
 const LoginPage = () => {
     const [email, setEmail] = useState('');
@@ -70,29 +71,11 @@ const LoginPage = () => {
     };
 
     return (
-        <div className="min-h-screen bg-bg flex items-center justify-center p-6 relative overflow-hidden">
-            {/* Background elements */}
-            <div className="absolute top-0 left-0 w-full h-full opacity-20 pointer-events-none">
-                <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-accent/20 blur-[120px] rounded-full"></div>
-                <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-accent2/10 blur-[120px] rounded-full"></div>
-            </div>
-
-            <motion.div 
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="w-full max-w-md glass p-8 rounded-3xl relative z-10 border border-border"
-            >
-                <div className="text-center mb-10">
-                    <Link to="/" className="inline-block">
-                        <motion.div 
-                            whileHover={{ scale: 1.1 }}
-                            className="w-16 h-16 bg-accent/10 rounded-2xl flex items-center justify-center mx-auto mb-6 border border-accent/20 cursor-pointer"
-                        >
-                            <Layers className="text-accent" size={32} />
-                        </motion.div>
-                    </Link>
-                    <h1 className="font-head text-3xl font-bold mb-2">Bienvenido</h1>
-                    <p className="text-muted text-sm">Ingresa a tu ecosistema de automatización</p>
+        <AuthLayout>
+            <div>
+                <div className="mb-8">
+                    <h1 className="font-head text-3xl font-bold mb-2">{token2fa ? 'Un paso más' : 'Bienvenido de vuelta'}</h1>
+                    <p className="text-muted text-sm">{token2fa ? 'Confirma que eres tú para entrar a tu cuenta.' : 'Entra para ver cómo va tu negocio.'}</p>
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-6">
@@ -132,7 +115,7 @@ const LoginPage = () => {
                                 readOnly={isLoading}
                                 value={codigo}
                                 onChange={(e) => escribirCodigo(e.target.value)}
-                                className="w-full bg-white border border-border rounded-xl py-3.5 pl-12 pr-4 text-text tracking-widest focus:outline-none focus:border-accent transition-all duration-300"
+                                className="w-full bg-bg border border-border rounded-xl py-3.5 pl-12 pr-4 text-text tracking-widest focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-colors"
                                 placeholder={usarRespaldo ? 'ABCD-EFGH' : '123456'}
                             />
                         </div>
@@ -153,30 +136,34 @@ const LoginPage = () => {
                     ) : (
                     <>
                     <div className="space-y-2">
-                        <label className="text-xs font-mono uppercase tracking-wider text-muted px-1">Email del Dueño</label>
+                        <label htmlFor="login-email" className="block text-sm font-semibold text-text px-1">Correo electrónico</label>
                         <div className="relative">
                             <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" size={18} />
                             <input 
+                                id="login-email"
                                 type="email" 
+                                autoComplete="username"
                                 required
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
-                                className="w-full bg-white border border-border rounded-xl py-3.5 pl-12 pr-4 text-white focus:outline-none focus:border-accent transition-all duration-300"
+                                className="w-full bg-bg border border-border rounded-xl py-3.5 pl-12 pr-4 text-text placeholder:text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-colors"
                                 placeholder="tu@email.com"
                             />
                         </div>
                     </div>
 
                     <div className="space-y-2">
-                        <label className="text-xs font-mono uppercase tracking-wider text-muted px-1">Contraseña</label>
+                        <label htmlFor="login-password" className="block text-sm font-semibold text-text px-1">Contraseña</label>
                         <div className="relative">
                             <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" size={18} />
                             <input 
+                                id="login-password"
                                 type="password" 
+                                autoComplete="current-password"
                                 required
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
-                                className="w-full bg-white border border-border rounded-xl py-3.5 pl-12 pr-4 text-white focus:outline-none focus:border-accent transition-all duration-300"
+                                className="w-full bg-bg border border-border rounded-xl py-3.5 pl-12 pr-4 text-text placeholder:text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-colors"
                                 placeholder="••••••••"
                             />
                         </div>
@@ -194,7 +181,7 @@ const LoginPage = () => {
                     <button 
                         type="submit"
                         disabled={isLoading}
-                        className="w-full bg-accent text-bg font-bold py-4 rounded-xl flex items-center justify-center gap-2 hover:bg-white transition-all duration-300 group disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="w-full bg-accent text-bg font-bold py-4 rounded-xl flex items-center justify-center gap-2 hover:opacity-90 transition-opacity group disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         {isLoading ? (
                             <Loader2 className="animate-spin" size={20} />
@@ -221,8 +208,8 @@ const LoginPage = () => {
                         ← Volver a la página principal
                     </Link>
                 </div>
-            </motion.div>
-        </div>
+            </div>
+        </AuthLayout>
     );
 };
 

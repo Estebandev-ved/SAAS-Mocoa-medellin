@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Loader2, AlertCircle, RefreshCw, TrendingUp, TrendingDown, Wallet, ShoppingBag, Receipt, PiggyBank } from 'lucide-react';
-import { api } from '../services/api';
+import { Loader2, AlertCircle, RefreshCw, TrendingUp, TrendingDown } from 'lucide-react';
+import { leerAnaliticas, textoDeError } from '../services/cajaDatos';
 import usePreferencias from '../hooks/usePreferencias';
 import { formatearMoneda } from '../utils/preferencias';
-import { rangoDePeriodo, variacion, maximo } from '../utils/analiticasCaja';
+import { rangoDePeriodo, variacion, maximo, indiceDelMejor, horaCorta, diaLargo } from '../utils/analiticasCaja';
+import { useAuth } from '../context/AuthContext';
+import Monograma from './caja/Monograma';
+import ComoPagan from './caja/ComoPagan';
 
 const PERIODOS = [
     { id: '7', etiqueta: '7 días' },
@@ -11,59 +14,63 @@ const PERIODOS = [
     { id: 'mes', etiqueta: 'Este mes' },
 ];
 
-function Tarjeta({ icono: Icono, titulo, valor, pie, tono = 'text-text' }) {
-    return (
-        <div className="glass rounded-2xl p-4 border border-border">
-            <div className="flex items-center gap-2 mb-2 text-muted">
-                <Icono className="w-4 h-4" aria-hidden="true" />
-                <span className="text-xs">{titulo}</span>
-            </div>
-            <p className={`text-2xl font-bold ${tono}`}>{valor}</p>
-            {pie}
-        </div>
-    );
-}
-
 function Variacion({ actual, anterior }) {
     const v = variacion(actual, anterior);
-    if (v === null) return <p className="text-xs text-muted mt-1">Sin periodo anterior para comparar</p>;
+    if (v === null) return <p className="text-xs text-muted mt-2">Sin periodo anterior para comparar</p>;
     const sube = v >= 0;
     const Flecha = sube ? TrendingUp : TrendingDown;
     return (
-        <p className={`text-xs mt-1 flex items-center gap-1 ${sube ? 'text-success' : 'text-danger-text'}`}>
-            <Flecha className="w-3 h-3" aria-hidden="true" />
+        <p className={`text-xs mt-2 inline-flex items-center gap-1 font-medium ${sube ? 'text-success' : 'text-danger-text'}`}>
+            <Flecha className="w-3.5 h-3.5" aria-hidden="true" />
             {sube ? '+' : ''}{v}% frente al periodo anterior
         </p>
     );
 }
 
-function Barras({ datos, etiqueta, titulo, formato }) {
-    const tope = maximo(datos.map((d) => d.valor));
+function Dato({ titulo, valor, pie }) {
     return (
         <div className="glass rounded-2xl p-5 border border-border">
-            <h3 className="font-head font-bold mb-4">{titulo}</h3>
-            {tope === 0 ? (
-                <p className="text-sm text-muted">Todavía no hay datos en este periodo.</p>
-            ) : (
-                <div className="flex items-end gap-1 h-36" role="img" aria-label={titulo}>
+            <p className="text-sm text-muted">{titulo}</p>
+            <p className="font-head text-xl sm:text-2xl font-bold tabular-nums mt-1 whitespace-nowrap">{valor}</p>
+            {pie}
+        </div>
+    );
+}
+
+// Barras con la mejor resaltada y una frase que dice lo que hay que ver.
+function Barras({ titulo, frase, datos, formato, alto = 144 }) {
+    const tope = maximo(datos.map((d) => d.valor));
+    const mejor = indiceDelMejor(datos.map((d) => d.valor));
+    return (
+        <section className="glass rounded-2xl p-5 border border-border">
+            <h3 className="font-head font-bold">{titulo}</h3>
+            <p className="text-sm text-muted mt-1 mb-4 min-h-[1.25rem]">{tope === 0 ? 'Todavía no hay datos en este periodo.' : frase}</p>
+            {tope > 0 && (
+                <div className="flex items-end gap-[3px] border-b border-border" style={{ height: alto }} role="img" aria-label={`${titulo}: ${frase}`}>
                     {datos.map((d, i) => (
-                        <div key={i} className="flex-1 min-w-0 flex flex-col items-center justify-end h-full gap-1">
+                        <div key={i} className="flex-1 min-w-0 h-full flex items-end" title={`${d.titulo}: ${formato(d.valor)}`}>
                             <div
-                                className="w-full bg-accent/30 hover:bg-accent/60 rounded-t transition-colors"
-                                style={{ height: `${Math.max((d.valor / tope) * 100, d.valor > 0 ? 3 : 0)}%` }}
-                                title={`${etiqueta(d)}: ${formato(d.valor)}`}
+                                className={`w-full rounded-t-[3px] transition-colors ${i === mejor ? 'bg-accent' : 'bg-accent/30 hover:bg-accent/55'}`}
+                                style={{ height: `${d.valor > 0 ? Math.max((d.valor / tope) * 100, 3) : 0}%` }}
                             />
-                            {d.mostrar && <span className="text-[10px] text-muted truncate max-w-full">{d.corta}</span>}
                         </div>
                     ))}
                 </div>
             )}
-        </div>
+            {tope > 0 && (
+                <div className="flex gap-[3px] mt-1.5">
+                    {datos.map((d, i) => (
+                        <span key={i} className="flex-1 min-w-0 flex justify-center text-[10px] text-muted tabular-nums whitespace-nowrap">{d.mostrar ? d.corta : ''}</span>
+                    ))}
+                </div>
+            )}
+        </section>
     );
 }
 
 export default function AnalyticsCaja() {
     const prefs = usePreferencias();
+    const { user } = useAuth();
     const [periodo, setPeriodo] = useState('30');
     const [data, setData] = useState(null);
     const [cargando, setCargando] = useState(true);
@@ -77,15 +84,12 @@ export default function AnalyticsCaja() {
             setError('');
             try {
                 const { desde, hasta } = rangoDePeriodo(periodo);
-                const r = await api.get('/caja/analiticas', { params: { desde, hasta, mes: hasta.slice(0, 7) } });
-                if (vigente) setData(r.data);
+                const r = await leerAnaliticas({ desde, hasta, mes: hasta.slice(0, 7) });
+                if (vigente) setData(r);
             } catch (e) {
                 if (!vigente) return;
-                const codigo = e.response?.data?.codigo;
                 setData(null);
-                setError(codigo === 'CAJA_NEGOCIO_RESERVADO' || codigo === 'PLAN_INSUFICIENTE'
-                    ? e.response.data.error
-                    : 'No pudimos leer los datos de tu caja. Intenta de nuevo en un momento.');
+                setError(textoDeError(e));
             } finally {
                 if (vigente) setCargando(false);
             }
@@ -97,150 +101,141 @@ export default function AnalyticsCaja() {
     const r = data?.reporte;
     const t = r?.totales;
     const mes = data?.cierre;
+    const nombre = data?.negocio?.nombre || user?.nombre || 'tu negocio';
 
     const porDia = useMemo(() => (r?.porDia || []).map((d, i, a) => ({
-        valor: d.total,
-        dia: d.dia,
-        corta: d.dia.slice(8),
+        valor: d.total, titulo: diaLargo(d.dia), corta: d.dia.slice(8),
         mostrar: a.length <= 10 || i % Math.ceil(a.length / 8) === 0,
     })), [r]);
-    const porHora = useMemo(() => (r?.porHora || []).map((h) => ({
-        valor: h.unidades, corta: `${h.clave}h`, nombre: h.nombre, mostrar: h.clave % 3 === 0,
+    const porHora = useMemo(() => (r?.porHora || []).filter((h) => h.clave >= 5 || h.unidades > 0).map((h) => ({
+        valor: h.unidades, titulo: horaCorta(h.clave), clave: h.clave, corta: horaCorta(h.clave).replace(' a. m.', 'a').replace(' p. m.', 'p'), mostrar: h.clave % 3 === 0,
     })), [r]);
     const porSemana = useMemo(() => (r?.porDiaSemana || []).map((d) => ({
-        valor: d.unidades, corta: d.nombre.slice(0, 3), nombre: d.nombre, mostrar: true,
+        valor: d.unidades, titulo: d.nombre, corta: d.nombre.slice(0, 3), mostrar: true,
     })), [r]);
 
+    const mejorDia = porDia[indiceDelMejor(porDia.map((d) => d.valor))];
+    const horaPico = porHora[indiceDelMejor(porHora.map((d) => d.valor))];
+    const mejorSemana = porSemana[indiceDelMejor(porSemana.map((d) => d.valor))];
+    const maxProducto = Math.max(1, ...(r?.porSabor || []).map((p) => p.ingresos));
+
     return (
-        <div className="min-h-screen bg-bg p-6 lg:p-10">
-            <div className="max-w-7xl mx-auto">
-                <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
-                    <div>
-                        <h1 className="font-head text-3xl font-bold mb-2">Estadísticas de {data?.negocio?.nombre || 'tu negocio'}</h1>
-                        <p className="text-muted">Lo que vendes y ganas en tu caja, con los mismos datos que ves allá.</p>
+        <div className="min-h-screen bg-bg2">
+            <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto">
+                <header className="flex flex-wrap items-center gap-4 mb-8">
+                    <div className="flex items-center gap-4 flex-1 min-w-[16rem]">
+                        <Monograma nombre={nombre} tamano={52} />
+                        <div className="min-w-0">
+                            <h1 className="font-head text-2xl sm:text-3xl font-bold break-words">Estadísticas</h1>
+                            <p className="text-muted">{nombre} · lo que vendes y ganas en tu caja</p>
+                        </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                        <div role="group" aria-label="Periodo" className="flex rounded-xl border border-border overflow-hidden">
+                    <div className="flex items-center gap-2 w-full sm:w-auto">
+                        <div role="group" aria-label="Periodo" className="flex flex-1 sm:flex-none rounded-xl border border-border overflow-hidden bg-bg">
                             {PERIODOS.map((p) => (
-                                <button
-                                    key={p.id}
-                                    type="button"
-                                    onClick={() => setPeriodo(p.id)}
-                                    aria-pressed={periodo === p.id}
-                                    className={`px-4 py-2 text-sm transition-colors ${periodo === p.id ? 'bg-accent text-bg font-semibold' : 'text-muted hover:text-text'}`}
-                                >
+                                <button key={p.id} type="button" onClick={() => setPeriodo(p.id)} aria-pressed={periodo === p.id}
+                                    className={`flex-1 px-4 py-2 text-sm transition-colors ${periodo === p.id ? 'bg-accent text-bg font-semibold' : 'text-muted hover:text-text'}`}>
                                     {p.etiqueta}
                                 </button>
                             ))}
                         </div>
-                        <button
-                            type="button"
-                            onClick={() => setIntento((n) => n + 1)}
-                            aria-label="Actualizar"
-                            className="p-2.5 rounded-xl border border-border text-muted hover:text-accent transition-colors"
-                        >
+                        <button type="button" onClick={() => setIntento((n) => n + 1)} aria-label="Actualizar"
+                            className="p-2.5 rounded-xl border border-border text-muted hover:text-accent transition-colors">
                             <RefreshCw className={`w-4 h-4 ${cargando ? 'animate-spin' : ''}`} />
                         </button>
                     </div>
-                </div>
+                </header>
 
                 {error && (
                     <div role="alert" className="bg-danger/10 border border-danger/20 p-4 rounded-xl flex items-center gap-3 text-danger-text text-sm mb-6">
-                        <AlertCircle size={18} className="shrink-0" />
-                        <span>{error}</span>
+                        <AlertCircle size={18} className="shrink-0" /><span>{error}</span>
                     </div>
                 )}
-
-                {cargando && !data && (
-                    <div className="flex justify-center py-24"><Loader2 className="animate-spin text-accent" size={32} /></div>
-                )}
+                {cargando && !data && <div className="flex justify-center py-24"><Loader2 className="animate-spin text-accent" size={32} /></div>}
 
                 {t && (
-                    <>
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-                            <Tarjeta icono={Wallet} titulo="Ventas" valor={dinero(t.ventas)} tono="text-success"
-                                pie={<Variacion actual={t.ventas} anterior={r.anterior?.ventas} />} />
-                            <Tarjeta icono={PiggyBank} titulo="Ganancia" valor={dinero(t.ganancia)}
-                                pie={<Variacion actual={t.ganancia} anterior={r.anterior?.ganancia} />} />
-                            <Tarjeta icono={Receipt} titulo="Gastos" valor={dinero(t.gastos)}
-                                pie={<p className="text-xs text-muted mt-1">Mermas: {dinero(t.mermas)}</p>} />
-                            <Tarjeta icono={ShoppingBag} titulo="Ticket promedio" valor={dinero(r.analisis?.ticketPromedio)}
-                                pie={<p className="text-xs text-muted mt-1">{r.analisis?.compras || 0} compras · {t.unidades} unidades</p>} />
+                    <div className={`transition-opacity ${cargando ? 'opacity-60' : ''}`}>
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                            <div className="col-span-2 rounded-2xl p-6 bg-accent-dim border border-accent/20">
+                                <p className="text-sm text-muted">Lo que te queda (ganancia)</p>
+                                <p className="font-head text-4xl sm:text-5xl font-bold tabular-nums mt-1 leading-tight break-words">{dinero(t.ganancia)}</p>
+                                <Variacion actual={t.ganancia} anterior={r.anterior?.ganancia} />
+                            </div>
+                            <Dato titulo="Ventas" valor={dinero(t.ventas)} pie={<Variacion actual={t.ventas} anterior={r.anterior?.ventas} />} />
+                            <Dato titulo="Ticket promedio" valor={dinero(r.analisis?.ticketPromedio)}
+                                pie={<p className="text-xs text-muted mt-2">{r.analisis?.compras || 0} compras · {t.unidades} unidades</p>} />
                         </div>
 
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-                            <Barras titulo="Ventas por día" datos={porDia} etiqueta={(d) => d.dia} formato={dinero} />
-                            <Barras titulo="Horas en que más vendes" datos={porHora} etiqueta={(d) => d.nombre} formato={(n) => `${n} unidades`} />
+                            <Barras titulo="Ventas por día" datos={porDia} formato={dinero}
+                                frase={mejorDia && `Tu mejor día fue el ${mejorDia.titulo}: ${dinero(mejorDia.valor)}.`} />
+                            <Barras titulo="Horas en que más vendes" datos={porHora} formato={(n) => `${n} unidades`}
+                                frase={horaPico && `Tu hora pico es a las ${horaPico.titulo}: ten todo listo antes.`} />
                         </div>
 
                         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-                            <div className="glass rounded-2xl p-5 border border-border lg:col-span-2">
+                            <section className="glass rounded-2xl p-5 border border-border lg:col-span-2">
                                 <h3 className="font-head font-bold mb-4">Lo que más te deja</h3>
                                 {(r.porSabor || []).length === 0 ? (
                                     <p className="text-sm text-muted">Todavía no hay ventas en este periodo.</p>
                                 ) : (
-                                    <table className="w-full text-sm">
-                                        <thead>
-                                            <tr className="text-left text-muted text-xs">
-                                                <th className="pb-2 font-normal">Producto</th>
-                                                <th className="pb-2 font-normal text-right">Unidades</th>
-                                                <th className="pb-2 font-normal text-right">Ventas</th>
-                                                <th className="pb-2 font-normal text-right">Ganancia</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {r.porSabor.slice(0, 8).map((p) => (
-                                                <tr key={p.sabor} className="border-t border-border">
-                                                    <td className="py-2 pr-2">{p.sabor}</td>
-                                                    <td className="py-2 text-right">{p.unidades}</td>
-                                                    <td className="py-2 text-right">{dinero(p.ingresos)}</td>
-                                                    <td className="py-2 text-right text-success">{dinero(p.ganancia)}</td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
+                                    <ul className="divide-y divide-border">
+                                        {r.porSabor.slice(0, 8).map((p) => (
+                                            <li key={p.sabor} className="py-3">
+                                                <div className="flex items-baseline justify-between gap-3">
+                                                    <span className="font-medium truncate">{p.sabor}</span>
+                                                    <span className="text-sm text-success font-semibold tabular-nums shrink-0">{dinero(p.ganancia)}</span>
+                                                </div>
+                                                <div className="mt-1.5 h-1.5 rounded-full bg-bg3"><div className="h-full rounded-full bg-accent" style={{ width: `${(p.ingresos / maxProducto) * 100}%` }} /></div>
+                                                <p className="text-xs text-muted mt-1 tabular-nums">{p.unidades} unidades · vendiste {dinero(p.ingresos)}</p>
+                                            </li>
+                                        ))}
+                                    </ul>
                                 )}
-                            </div>
+                            </section>
 
-                            <div className="glass rounded-2xl p-5 border border-border">
+                            <section className="glass rounded-2xl p-5 border border-border">
                                 <h3 className="font-head font-bold mb-4">Cómo te pagan</h3>
-                                <dl className="space-y-2 text-sm">
-                                    <div className="flex justify-between"><dt className="text-muted">Nequi / transferencia</dt><dd>{dinero(t.nequi)}</dd></div>
-                                    <div className="flex justify-between"><dt className="text-muted">Efectivo</dt><dd>{dinero(t.efectivo)}</dd></div>
-                                    <div className="flex justify-between border-t border-border pt-2"><dt className="text-muted">Fiado por cobrar</dt><dd className="text-warn-text">{dinero(r.fiados?.pendiente)}</dd></div>
-                                    <div className="flex justify-between"><dt className="text-muted">Fiado ya cobrado</dt><dd>{dinero(r.fiados?.cobrado)}</dd></div>
+                                <ComoPagan nequi={t.nequi} efectivo={t.efectivo} dinero={dinero} />
+                                <dl className="space-y-2 text-sm mt-5 pt-4 border-t border-border">
+                                    <div className="flex justify-between"><dt className="text-muted">Gastos</dt><dd className="tabular-nums">{dinero(t.gastos)}</dd></div>
+                                    <div className="flex justify-between"><dt className="text-muted">Mermas</dt><dd className="tabular-nums">{dinero(t.mermas)}</dd></div>
+                                    <div className="flex justify-between"><dt className="text-muted">Fiado por cobrar</dt><dd className="text-warn-text font-medium tabular-nums">{dinero(r.fiados?.pendiente)}</dd></div>
+                                    <div className="flex justify-between"><dt className="text-muted">Fiado ya cobrado</dt><dd className="tabular-nums">{dinero(r.fiados?.cobrado)}</dd></div>
                                 </dl>
                                 <p className="text-xs text-muted mt-4">Vendiste en {r.analisis?.diasConVenta || 0} de {r.analisis?.diasDelPeriodo || 0} días.</p>
-                            </div>
+                            </section>
                         </div>
 
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-                            <Barras titulo="Días de la semana" datos={porSemana} etiqueta={(d) => d.nombre} formato={(n) => `${n} unidades`} />
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                            <Barras titulo="Días de la semana" datos={porSemana} formato={(n) => `${n} unidades`} alto={120}
+                                frase={mejorSemana && `Los ${mejorSemana.titulo} son tu día más fuerte.`} />
 
                             {mes && (
-                                <div className="glass rounded-2xl p-5 border border-border">
-                                    <h3 className="font-head font-bold mb-1">{mes.nombre || 'Este mes'}</h3>
-                                    <p className="text-xs text-muted mb-4">{mes.enCurso ? `Va ${mes.diasTranscurridos} de ${mes.diasDelMes} días` : 'Mes cerrado'}</p>
-                                    <dl className="space-y-2 text-sm">
-                                        <div className="flex justify-between"><dt className="text-muted">Ventas del mes</dt><dd>{dinero(mes.ventas)}</dd></div>
-                                        <div className="flex justify-between"><dt className="text-muted">Gastos y equipo</dt><dd>{dinero((mes.gastos || 0) + (mes.equipo || 0))}</dd></div>
-                                        <div className="flex justify-between border-t border-border pt-2"><dt className="font-semibold">Ganancia real</dt><dd className="font-semibold text-success">{dinero(mes.gananciaReal)}</dd></div>
+                                <section className="glass rounded-2xl p-5 border border-border">
+                                    <h3 className="font-head font-bold capitalize">{mes.nombre || 'Este mes'}</h3>
+                                    <p className="text-sm text-muted mb-4">{mes.enCurso ? `Van ${mes.diasTranscurridos} de ${mes.diasDelMes} días` : 'Mes cerrado'}</p>
+                                    <p className="text-sm text-muted">Ganancia real del mes</p>
+                                    <p className="font-head text-3xl font-bold tabular-nums text-success">{dinero(mes.gananciaReal)}</p>
+                                    <dl className="space-y-2 text-sm mt-4 pt-4 border-t border-border">
+                                        <div className="flex justify-between"><dt className="text-muted">Ventas del mes</dt><dd className="tabular-nums">{dinero(mes.ventas)}</dd></div>
+                                        <div className="flex justify-between"><dt className="text-muted">Gastos y equipo</dt><dd className="tabular-nums">{dinero((mes.gastos || 0) + (mes.equipo || 0))}</dd></div>
                                         {mes.proyeccion != null && (
-                                            <div className="flex justify-between"><dt className="text-muted">A este ritmo cerrarías en</dt><dd>{dinero(mes.proyeccion)}</dd></div>
+                                            <div className="flex justify-between"><dt className="text-muted">A este ritmo cerrarías en</dt><dd className="tabular-nums font-medium">{dinero(mes.proyeccion)}</dd></div>
                                         )}
                                         {mes.equilibrio?.granizadosAlDia != null && (
-                                            <div className="flex justify-between"><dt className="text-muted">Para cubrir gastos necesitas</dt><dd>{mes.equilibrio.granizadosAlDia} ventas al día</dd></div>
+                                            <div className="flex justify-between"><dt className="text-muted">Para cubrir gastos necesitas</dt><dd className="tabular-nums">{mes.equilibrio.granizadosAlDia} ventas al día</dd></div>
                                         )}
                                     </dl>
                                     {(mes.consejos || []).length > 0 && (
-                                        <ul className="mt-4 space-y-1 text-xs text-muted list-disc pl-4">
-                                            {mes.consejos.slice(0, 3).map((c, i) => <li key={i}>{c}</li>)}
+                                        <ul className="mt-4 space-y-1.5 text-sm bg-bg2 rounded-xl p-3">
+                                            {mes.consejos.slice(0, 3).map((c, i) => <li key={i} className="text-muted">{c}</li>)}
                                         </ul>
                                     )}
-                                </div>
+                                </section>
                             )}
                         </div>
-                    </>
+                    </div>
                 )}
             </div>
         </div>

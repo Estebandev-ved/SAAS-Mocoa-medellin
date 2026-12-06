@@ -182,36 +182,31 @@ function rangoDe(query, ahora) {
     return desde <= hasta ? { desde, hasta } : { desde: hasta, hasta: desde };
 }
 
-function crearAnaliticasHandler({ pool = db, env = process.env, ahora = () => new Date(), pedir = fetch } = {}) {
-    return async function analiticasCaja(req, res) {
+// Lee de la caja con un token propio de 5 minutos (el de 7 días solo sirve para la pantalla de la caja).
+// `rutas(req, ahora)` dice qué pedir; `armar` convierte lo recibido en la respuesta del panel.
+function crearLecturaHandler({ rutas, armar, etiqueta }, { pool = db, env = process.env, ahora = () => new Date(), pedir = fetch } = {}) {
+    return async function leerDeLaCaja(req, res) {
         try {
             const acceso = await prepararAcceso(req, { pool, env, ahora });
             if (acceso.fallo) return res.status(acceso.fallo.status).json(acceso.fallo.body);
 
-            // Un token propio y corto: el de 7 días solo sirve para la pantalla de la caja.
-            const secreto = env.CAJA_JWT_SECRET;
             const { negocio_id, nombre, plan, estado, vigente_hasta } = jwt.decode(acceso.token);
-            const corto = jwt.sign({ negocio_id, nombre, plan, estado, vigente_hasta }, secreto,
+            const corto = jwt.sign({ negocio_id, nombre, plan, estado, vigente_hasta }, env.CAJA_JWT_SECRET,
                 { algorithm: 'HS256', issuer: ISSUER, audience: AUDIENCE, expiresIn: '5m' });
 
-            const { desde, hasta } = rangoDe(req.query || {}, ahora());
-            const mes = MES.test(String(req.query?.mes || '')) ? String(req.query.mes) : hasta.slice(0, 7);
             const base = acceso.urlCaja.replace(/\/+$/, '');
             const cabeceras = { Authorization: `Bearer ${corto}`, Accept: 'application/json' };
             const leer = async (ruta) => {
                 const r = await pedir(base + ruta, { headers: cabeceras, signal: AbortSignal.timeout(15000) });
-                if (!r.ok) throw Object.assign(new Error(`La caja respondió ${r.status} en ${ruta.split('?')[0]}`), { estadoCaja: r.status });
+                if (!r.ok) throw new Error(`La caja respondió ${r.status} en ${ruta.split('?')[0]}`);
                 return r.json();
             };
 
-            const [reporte, cierre] = await Promise.all([
-                leer(`/api/reportes?desde=${desde}&hasta=${hasta}`),
-                leer(`/api/reportes/mes?mes=${mes}`),
-            ]);
-
-            res.json({ origen: 'caja', negocio: { id: acceso.negocioCaja, nombre }, desde, hasta, mes, reporte, cierre });
+            const { pedidos, contexto } = rutas(req, ahora());
+            const recibido = await Promise.all(pedidos.map(leer));
+            res.json({ origen: 'caja', negocio: { id: acceso.negocioCaja, nombre }, ...contexto, ...armar(recibido, contexto) });
         } catch (error) {
-            console.error('[Caja] Error leyendo analíticas:', error.message);
+            console.error(`[Caja] Error leyendo ${etiqueta}:`, error.message);
             res.status(502).json({
                 error: 'No pudimos leer los datos de tu caja. Intenta de nuevo en un momento.',
                 codigo: 'CAJA_NO_RESPONDE'
@@ -220,12 +215,61 @@ function crearAnaliticasHandler({ pool = db, env = process.env, ahora = () => ne
     };
 }
 
+// Estadísticas del periodo: el reporte y el cierre del mes.
+function crearAnaliticasHandler(opciones = {}) {
+    return crearLecturaHandler({
+        etiqueta: 'analíticas',
+        rutas: (req, ahora) => {
+            const { desde, hasta } = rangoDe(req.query || {}, ahora);
+            const mes = MES.test(String(req.query?.mes || '')) ? String(req.query.mes) : hasta.slice(0, 7);
+            return {
+                pedidos: [`/api/reportes?desde=${desde}&hasta=${hasta}`, `/api/reportes/mes?mes=${mes}`],
+                contexto: { desde, hasta, mes },
+            };
+        },
+        armar: ([reporte, cierre]) => ({ reporte, cierre }),
+    }, opciones);
+}
+
+// Lo de hoy para la portada del panel: lo mismo que ve el dueño al abrir la caja, sin lo que no hace falta.
+function resumenDeHoy(estado) {
+    const hoy = estado?.hoy || {};
+    const productos = Array.isArray(estado?.productos) ? estado.productos : [];
+    return {
+        perfil: typeof estado?.perfil === 'string' ? estado.perfil : null,
+        dia: estado?.dia || null,
+        hoy: {
+            total: hoy.total || 0, nequi: hoy.nequi || 0, efectivo: hoy.efectivo || 0,
+            unidades: hoy.unidades || 0, ganancia: hoy.ganancia || 0, gastos: hoy.gastos || 0,
+            porSabor: Array.isArray(hoy.porSabor) ? hoy.porSabor.slice(0, 5) : [],
+        },
+        meta: { valor: estado?.meta?.valor || 0, racha: estado?.meta?.racha || 0 },
+        ultimas: Array.isArray(estado?.ultimas) ? estado.ultimas.slice(0, 6) : [],
+        porAcabar: productos
+            .filter((p) => p.activo !== false && p.stockMinimo > 0 && p.stock <= p.stockMinimo)
+            .sort((a, b) => a.stock - b.stock)
+            .slice(0, 6)
+            .map((p) => ({ id: p.id, nombre: p.nombre || p.sabor, stock: p.stock, stockMinimo: p.stockMinimo })),
+    };
+}
+
+function crearHoyHandler(opciones = {}) {
+    return crearLecturaHandler({
+        etiqueta: 'el día',
+        rutas: () => ({ pedidos: ['/api/estado'], contexto: {} }),
+        armar: ([estado]) => resumenDeHoy(estado),
+    }, opciones);
+}
+
 router.post('/token', verificarAuth, injectTenantId, crearTokenHandler());
 router.get('/analiticas', verificarAuth, injectTenantId, crearAnaliticasHandler());
+router.get('/hoy', verificarAuth, injectTenantId, crearHoyHandler());
 
 module.exports = router;
 module.exports.crearTokenHandler = crearTokenHandler;
 module.exports.crearAnaliticasHandler = crearAnaliticasHandler;
+module.exports.crearHoyHandler = crearHoyHandler;
+module.exports.resumenDeHoy = resumenDeHoy;
 module.exports.rangoDe = rangoDe;
 module.exports.estadoParaCaja = estadoParaCaja;
 module.exports.parsearEnlaces = parsearEnlaces;

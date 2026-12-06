@@ -82,6 +82,7 @@ export const AuthProvider = ({ children }) => {
     setToken(null);
     setUser(null);
     localStorage.removeItem('antigravity_token');
+    localStorage.removeItem('antigravity_color_negocio');
     localStorage.removeItem('antigravity_user');
   };
 

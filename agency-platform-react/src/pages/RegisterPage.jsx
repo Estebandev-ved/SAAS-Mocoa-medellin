@@ -7,11 +7,11 @@ import { User, Lock, Mail, Phone, ArrowRight, ArrowLeft, Loader2, Check, Store, 
 import AvatarEditor from '../components/avatar/AvatarEditor';
 import { DEFAULT_AVATAR } from '../components/avatar/avatarConfig';
 import FeedbackMessage from '../components/FeedbackMessage';
-import Logo from '../components/Logo';
+import AuthLayout from '../components/AuthLayout';
 import { businessService } from '../services/api';
 
 const inputCls =
-    'w-full h-11 bg-white border border-[#C9C9C9] rounded-xl pl-12 pr-4 text-sm text-text placeholder:text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-colors';
+    'w-full h-11 bg-bg border border-border rounded-xl pl-12 pr-4 text-sm text-text placeholder:text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-colors';
 const labelCls = 'block text-sm font-semibold text-text mb-2';
 
 const Field = ({ label, icon: Icon, ...props }) => (
@@ -101,11 +101,8 @@ const RegisterPage = () => {
     };
 
     return (
-        <div className="min-h-screen bg-bg2 flex flex-col items-center px-6 py-10">
-            <Link to="/" className="flex items-center gap-3 no-underline mb-8">
-                <Logo size={40} tone="dark" />
-            </Link>
-
+        <AuthLayout ancho={step === 3 ? 'max-w-4xl' : step === 2 ? 'max-w-2xl' : 'max-w-md'}>
+          <div className="flex flex-col items-center">
             {/* Progreso */}
             <ol className="flex items-center gap-3 mb-8 list-none p-0">
                 {STEPS.map((label, i) => {
@@ -116,13 +113,13 @@ const RegisterPage = () => {
                         <li key={label} className="flex items-center gap-3">
                             <span
                                 className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${
-                                    done || active ? 'bg-accent text-white' : 'bg-[#E4E4E4] text-muted'
+                                    done || active ? 'bg-accent text-white' : 'bg-bg3 text-muted'
                                 }`}
                             >
                                 {done ? <Check size={16} /> : n}
                             </span>
-                            <span className={`text-sm font-semibold ${active ? 'text-text' : 'text-muted'}`}>{label}</span>
-                            {i < STEPS.length - 1 && <span className="w-10 h-px bg-[#C9C9C9]" />}
+                            <span className={`text-sm font-semibold whitespace-nowrap ${active ? 'text-text' : 'text-muted'} ${active ? '' : 'hidden sm:inline'}`}>{label}</span>
+                            {i < STEPS.length - 1 && <span className="w-6 sm:w-10 h-px bg-border" />}
                         </li>
                     );
                 })}
@@ -130,7 +127,7 @@ const RegisterPage = () => {
 
             <motion.div
                 layout
-                className={`w-full bg-white border border-border rounded-3xl p-8 ${step === 3 ? 'max-w-4xl' : step === 2 ? 'max-w-2xl' : 'max-w-md'}`}
+                className="w-full bg-bg border border-border rounded-3xl p-6 sm:p-8"
             >
                 {error && <FeedbackMessage type="error" className="mb-6">{error}</FeedbackMessage>}
 
@@ -202,7 +199,7 @@ const RegisterPage = () => {
                                                 onClick={() => setTipo(t.id)}
                                                 aria-pressed={active}
                                                 className={`flex flex-col items-center gap-2 py-4 rounded-2xl border text-sm font-semibold cursor-pointer transition-colors ${
-                                                    active ? 'border-accent bg-[#FDECEA] text-accent' : 'border-border bg-white text-text hover:border-[#C9C9C9]'
+                                                    active ? 'border-accent bg-accent-dim text-accent' : 'border-border bg-bg text-text hover:border-muted'
                                                 }`}
                                             >
                                                 <Icon size={22} />
@@ -257,7 +254,7 @@ const RegisterPage = () => {
                                     type="button"
                                     onClick={handleCreate}
                                     disabled={isLoading}
-                                    className="h-12 px-8 bg-accent hover:bg-accent2 text-white font-semibold rounded-xl inline-flex items-center gap-2 border-none cursor-pointer transition-colors disabled:bg-[#F0F0F0] disabled:text-muted disabled:cursor-not-allowed"
+                                    className="h-12 px-8 bg-accent hover:bg-accent2 text-white font-semibold rounded-xl inline-flex items-center gap-2 border-none cursor-pointer transition-colors disabled:bg-bg3 disabled:text-muted disabled:cursor-not-allowed"
                                 >
                                     {isLoading ? <Loader2 className="animate-spin" size={18} /> : <>Crear cuenta <ArrowRight size={18} /></>}
                                 </button>
@@ -274,7 +271,8 @@ const RegisterPage = () => {
             <Link to="/" className="text-muted text-xs mt-3 hover:text-accent transition-colors no-underline">
                 ← Volver a la página principal
             </Link>
-        </div>
+          </div>
+        </AuthLayout>
     );
 };
 

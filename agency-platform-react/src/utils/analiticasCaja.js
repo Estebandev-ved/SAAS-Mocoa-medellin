@@ -22,3 +22,25 @@ export function variacion(actual, anterior) {
 }
 
 export const maximo = (valores) => valores.reduce((m, v) => (Number.isFinite(v) && v > m ? v : m), 0);
+
+/** Posición del valor más alto (el primero si hay empate); -1 si todo es 0 o no hay datos. */
+export function indiceDelMejor(valores) {
+    let mejor = -1;
+    let tope = 0;
+    valores.forEach((v, i) => { if (Number.isFinite(v) && v > tope) { tope = v; mejor = i; } });
+    return mejor;
+}
+
+/** 16 → "4 p. m.", 0 → "12 a. m.". */
+export function horaCorta(h) {
+    const hora = ((Number(h) % 24) + 24) % 24;
+    const base = hora % 12 === 0 ? 12 : hora % 12;
+    return `${base} ${hora < 12 ? 'a. m.' : 'p. m.'}`;
+}
+
+/** "2026-12-06" → "domingo 6 de diciembre" (sin que la zona horaria del navegador corra el día). */
+export function diaLargo(iso) {
+    const d = new Date(`${iso}T12:00:00Z`);
+    if (Number.isNaN(d.getTime())) return iso;
+    return new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(d);
+}
