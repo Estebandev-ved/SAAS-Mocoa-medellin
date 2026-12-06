@@ -15,7 +15,7 @@ import { esPlanCaja } from '../../utils/planFeatures';
 //   corto        nombre abreviado para la barra inferior del celular
 //   incluye      otras rutas que cuentan como "esta pestaña" (p. ej. Canales agrupa WhatsApp, Instagram y Llamadas)
 //   soloBuscador aparece solo en Ctrl+K, no como pestaña
-//   lock         bloqueo por plan ('domicilios' | 'caja')
+//   lock         bloqueo por plan ('domicilios' | 'caja' | 'mostrador' | 'bot')
 export const GRUPOS = [
   {
     id: 'inicio', label: 'Inicio', icon: LayoutDashboard,
@@ -58,7 +58,7 @@ export const GRUPOS = [
     id: 'reportes', label: 'Reportes', icon: BarChart3,
     items: [
       { icon: TrendingUp, label: 'Estadísticas', path: '/analytics' },
-      { icon: Activity, label: 'Rendimiento del bot', path: '/monitoreo' },
+      { icon: Activity, label: 'Rendimiento del bot', path: '/monitoreo', lock: 'bot' },
     ],
   },
   {
@@ -122,11 +122,13 @@ export function estaBloqueado(item, plan) {
   if (item.lock === 'domicilios') return plan === 'starter' || esPlanCaja(plan);
   if (item.lock === 'caja') return !esPlanCaja(plan);
   if (item.lock === 'mostrador') return esPlanCaja(plan);
+  if (item.lock === 'bot') return esPlanCaja(plan);
   return false;
 }
 export const textoBloqueo = (item) =>
   item.lock === 'caja' ? 'La caja es de los planes Emprendedor y Universitario'
     : item.lock === 'mostrador' ? 'Tu plan usa la Caja para vender en el local'
+      : item.lock === 'bot' ? 'El rendimiento del bot es de los planes con bot'
       : 'Mejora tu plan para acceder a Domicilios';
 
 export const planLabel = (p) =>

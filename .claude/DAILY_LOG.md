@@ -10,12 +10,28 @@
 - [ ] Poner `PIN_DUENO=false` en la Caja (quitar el PIN) y quitar `LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY_OAUTH2_SERVER_RESOURCE`. Confirmar `CAJA_ORIGENES` en la API.
 - [ ] Cambiar `CAJA_JWT_SECRET` en ambas apps si no se hizo (su valor salió en una captura).
 
+### 🎨 Caja: modo computador y personalización (granizados-caja) — publicado (commit 5046767 en `main`)
+- [x] Pantallas de 900 px o más: menú a la izquierda, productos en varias columnas y ventanas centradas. El celular queda igual.
+- [x] Cada negocio escoge su color (bienvenida y Ajustes → Perfil); ícono y nombres de tipo según el rubro. 165 pruebas y build bien.
+- [x] En línea y comprobado en caja.dopaminaeventos.shop y dopaminaeventos.shop (hubo un 502 de unos minutos mientras Railway reemplazaba la versión).
+- [ ] Avisar a quien tenga la Caja instalada en el celular: sale un aviso para actualizar y se toca una vez.
+- [ ] Cambiar la contraseña de la base local que está escrita en `application-local.yml` del repo de la Caja (y sacarla del archivo).
+- [x] Ajustes rediseñado (sin publicar todavía): tarjeta del negocio con "Editar", secciones con título y descripción, estados (Prendida/Apagado), dos columnas en computador, sonido como interruptor y "Cerrar sesión" aparte. Subpantallas con ruta para volver y título grande. 165 pruebas y build bien; probado en computador y celular, claro y oscuro.
+- [x] Rediseño de Ajustes publicado (commit 1eb8553 en `main`) y comprobado en caja.dopaminaeventos.shop.
+- [x] **Estadísticas de la caja dentro de Antigravity** (sin publicar todavía): API `GET /api/caja/analiticas` (`antigravity/api/routes/caja.js`, token de 5 min, solo planes con caja, reutiliza `CAJA_ENLACES`); pantalla `AnalyticsCaja.jsx` para Emprendedor/Universitario en Reportes → Estadísticas (ventas, ganancia, gastos, ticket promedio, comparación con el periodo anterior, ventas por día/hora/día de la semana, productos que más dejan, medios de pago, fiados, cierre del mes con ganancia real y proyección). "Rendimiento del bot" queda bloqueado en esos planes. 22 pruebas del puente y 262 de la API bien; panel probado con datos de ejemplo (la API real de la caja aún no probada de punta a punta).
+- [x] **Mismo nombre en Antigravity y en la Caja** (sin publicar todavía): con la cuenta de Antigravity la caja usa el nombre del negocio de allá (arriba, Bienvenida, Ajustes → Perfil de solo lectura) y lo guarda en el perfil para los trabajadores. 168 pruebas y build bien. Cambiar el nombre en Antigravity se ve en la caja al volver a entrar (el acceso dura 7 días).
+- [ ] Publicar ambas cosas (pide tu OK): API → rama `caja-emprendedor` (Railway) + Vercel "Promote to Production"; Caja → `main`. Después probar con una cuenta Emprendedor real que `/api/caja/analiticas` responda.
+- [ ] Rendimiento del bot / otras pantallas del panel que no aplican al plan Caja: revisar cuáles ocultar.
+- [ ] Siguiente idea: logo propio del negocio.
+- [ ] Primer día fácil (cargar productos por plantilla o Excel): quedó pendiente, el usuario pidió antes el rediseño de Ajustes.
+
 ### 🔐 Autenticador (2FA) mejorado
 - [x] Login en el celular: ya se pueden escribir los códigos de respaldo (llevan letras), botón "Volver", entra solo al sexto dígito.
 - [x] Ajustes: enlace para abrir la app autenticadora desde el mismo celular, botones de copiar, aviso si la app dejó de funcionar o quedan pocos códigos.
 - [x] 257 pruebas unitarias y build bien; flujo completo probado en vista de celular contra una API de prueba (no con MySQL ni en producción).
 - [x] Subido a `caja-emprendedor` (Railway publica la API desde ahí).
-- [ ] Confirmar que Vercel publicó el panel en producción (los push a esa rama pueden quedar solo como vista previa) y volver a activar el 2FA en la cuenta real.
+- [x] Panel promovido a producción en Vercel y comprobado (ojo: los push a `caja-emprendedor` quedan como vista previa; hay que usar **Promote to Production**).
+- [ ] Activar el 2FA en la cuenta real y guardar los códigos de respaldo.
 - [ ] Idea sin implementar: "recordar este dispositivo 30 días".
 
 ## 📅 Plan para Hoy: 2026-11-26

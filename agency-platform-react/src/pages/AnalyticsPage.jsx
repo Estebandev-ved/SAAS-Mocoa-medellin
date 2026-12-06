@@ -18,8 +18,11 @@ import { api } from '../services/api';
 import VentasInteractivas from '../components/VentasInteractivas';
 import usePreferencias from '../hooks/usePreferencias';
 import { formatearMoneda } from '../utils/preferencias';
+import AnalyticsCaja from '../components/AnalyticsCaja';
+import { usePlan } from '../components/PlanGate';
+import { esPlanCaja } from '../utils/planFeatures';
 
-const AnalyticsPage = () => {
+const AnalyticsBot = () => {
     const prefs = usePreferencias();
     const navigate = useNavigate();
     const [data, setData] = useState(null);
@@ -293,6 +296,12 @@ const AnalyticsPage = () => {
             </div>
         </div>
     );
+};
+
+// Los planes de la caja (Emprendedor, Universitario) no tienen bot: sus estadísticas salen de lo que se vende en la caja.
+const AnalyticsPage = () => {
+    const { plan } = usePlan();
+    return esPlanCaja(plan) ? <AnalyticsCaja /> : <AnalyticsBot />;
 };
 
 export default AnalyticsPage;

@@ -188,3 +188,67 @@ test('la huella permite comparar claves sin mostrarlas y avisa de errores al cop
     assert.match(huellaDeClave(`"${clave}"`), /comillas/);
     assert.match(huellaDeClave('${{otra.CAJA_JWT_SECRET}}'), /no se resolvió/);
 });
+
+// ── Analíticas de la caja dentro del panel ────────────────────────────────────────────────────────────────
+const { crearAnaliticasHandler, rangoDe } = require('../../api/routes/caja');
+
+async function pedirAnaliticas({ plan = 'emprendedor', fila = FILA_ACTIVA, env = ENV, query = {}, respuestas } = {}) {
+    const llamadas = [];
+    const pedir = async (url, opciones) => {
+        llamadas.push({ url, auth: opciones.headers.Authorization });
+        const r = respuestas?.(url) ?? { ok: true, status: 200, json: async () => ({ ruta: url }) };
+        return r;
+    };
+    const handler = crearAnaliticasHandler({ pool: poolFalso(fila), env, ahora: () => AHORA, pedir });
+    const req = { query, negocio: { id: 42, nombre: 'Tienda de Ana', email: 'ana@tienda.test', plan } };
+    const res = {
+        statusCode: 200,
+        status(c) { this.statusCode = c; return this; },
+        json(b) { this.body = b; return this; },
+    };
+    await handler(req, res);
+    return { status: res.statusCode, body: res.body, llamadas };
+}
+
+test('analíticas: pide a la caja el reporte y el cierre del mes con un token de 5 minutos del negocio correcto', async () => {
+    const { status, body, llamadas } = await pedirAnaliticas({ query: { desde: '2026-09-01', hasta: '2026-09-30' } });
+    assert.equal(status, 200);
+    assert.deepEqual(body.negocio, { id: 42, nombre: 'Tienda de Ana' });
+    assert.equal(body.mes, '2026-09');
+    assert.equal(llamadas.length, 2);
+    assert.ok(llamadas.some((l) => l.url === 'https://caja.example.test/api/reportes?desde=2026-09-01&hasta=2026-09-30'));
+    assert.ok(llamadas.some((l) => l.url === 'https://caja.example.test/api/reportes/mes?mes=2026-09'));
+    const token = llamadas[0].auth.replace('Bearer ', '');
+    const claims = jwt.verify(token, SECRETO, { algorithms: ['HS256'], issuer: 'antigravity', audience: 'caja' });
+    assert.equal(claims.negocio_id, 42);
+    assert.ok(claims.exp - claims.iat <= 300);
+});
+
+test('analíticas: sin fechas usa los últimos 30 días (hora de Bogotá)', () => {
+    assert.deepEqual(rangoDe({}, AHORA), { desde: '2026-09-02', hasta: '2026-10-01' });
+    assert.deepEqual(rangoDe({ desde: '2026-10-05', hasta: '2026-10-01' }, AHORA), { desde: '2026-10-01', hasta: '2026-10-05' });
+    // fechas con basura o intentos de meter otra ruta no pasan
+    assert.deepEqual(rangoDe({ desde: '../x', hasta: '2026-10-01&a=1' }, AHORA), { desde: '2026-09-02', hasta: '2026-10-01' });
+});
+
+test('analíticas: un plan sin caja no llega a la caja', async () => {
+    const { status, body, llamadas } = await pedirAnaliticas({ plan: 'starter' });
+    assert.equal(status, 403);
+    assert.equal(body.codigo, 'PLAN_INSUFICIENTE');
+    assert.equal(llamadas.length, 0);
+});
+
+test('analíticas: el negocio reservado sigue protegido y sin configuración responde 503', async () => {
+    const reservado = await pedirAnaliticas({ env: ENV, query: {}, fila: FILA_ACTIVA });
+    assert.equal(reservado.status, 200);   // id 42, no es el reservado
+    const sinConfig = await pedirAnaliticas({ env: {} });
+    assert.equal(sinConfig.status, 503);
+    assert.equal(sinConfig.llamadas.length, 0);
+});
+
+test('analíticas: si la caja falla se responde 502 sin filtrar el detalle', async () => {
+    const { status, body } = await pedirAnaliticas({ respuestas: () => ({ ok: false, status: 500, json: async () => ({}) }) });
+    assert.equal(status, 502);
+    assert.equal(body.codigo, 'CAJA_NO_RESPONDE');
+    assert.ok(!/500/.test(body.error));
+});

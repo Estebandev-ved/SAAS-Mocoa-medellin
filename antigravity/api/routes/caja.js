@@ -82,62 +82,72 @@ function huellaDeClave(secreto) {
     return `${texto.length} caracteres, huella ${huella}${avisos.length ? ' (OJO: ' + avisos.join(', ') + ')' : ''}`;
 }
 
+// Todo lo que hay que comprobar antes de hablar con la caja: configuración, plan, estado de la suscripción y a qué
+// negocio de la caja corresponde esta cuenta. Devuelve { fallo: { status, body } } o { token, negocioCaja, urlCaja }.
+async function prepararAcceso(req, { pool, env, ahora }) {
+    const secreto = env.CAJA_JWT_SECRET;
+    const urlCaja = env.CAJA_URL;
+    if (!secreto || !urlCaja) {
+        console.error('[Caja] Faltan CAJA_JWT_SECRET y/o CAJA_URL en las variables de entorno');
+        return { fallo: { status: 503, body: {
+            error: 'La caja no está configurada en este servidor',
+            codigo: 'CAJA_NO_CONFIGURADA'
+        } } };
+    }
+
+    const { id, nombre, plan } = req.negocio;
+
+    if (!hasFeature(plan, 'cajaInventario')) {
+        return { fallo: { status: 403, body: {
+            error: 'Tu plan no incluye la caja. Cambia al plan Emprendedor para usarla.',
+            codigo: 'PLAN_INSUFICIENTE',
+            plan_actual: plan,
+            upgrade_url: '/dashboard/plan'
+        } } };
+    }
+
+    const [rows] = await pool.execute(
+        `SELECT suscripcion_activa, suscripcion_inicio, suscripcion_fin, trial_hasta
+         FROM negocios WHERE id = ?`,
+        [id]
+    );
+    if (!rows[0]) {
+        return { fallo: { status: 404, body: { error: 'Negocio no encontrado', codigo: 'NEGOCIO_NO_EXISTE' } } };
+    }
+
+    const { estado, vigente_hasta } = estadoParaCaja(rows[0], ahora());
+
+    const enlaces = parsearEnlaces(env.CAJA_ENLACES);
+    const correo = String(req.negocio.email || '').trim().toLowerCase();
+    const enlazado = enlaces.porEmail.get(correo) ?? enlaces.porId.get(id);
+    const negocioCaja = enlazado ?? id;
+    const crudo = String(env.CAJA_NEGOCIO_RESERVADO ?? '').trim();
+    const reservado = /^\d+$/.test(crudo) ? Number(crudo) : NEGOCIO_RESERVADO_POR_DEFECTO;   // 0 lo apaga
+    if (enlazado === undefined && negocioCaja === reservado) {
+        console.error(`[Caja] La cuenta ${id} coincide con el negocio reservado ${reservado} de la caja y no está enlazada: no se emite token`);
+        return { fallo: { status: 403, body: {
+            error: 'Esta cuenta todavía no se puede conectar a la caja. Escríbenos y la activamos.',
+            codigo: 'CAJA_NEGOCIO_RESERVADO'
+        } } };
+    }
+    if (enlazado !== undefined) console.log(`[Caja] Cuenta ${id} enlazada al negocio ${negocioCaja} de la caja`);
+
+    const token = jwt.sign(
+        { negocio_id: negocioCaja, nombre, plan, estado, vigente_hasta },
+        secreto,
+        { algorithm: 'HS256', issuer: ISSUER, audience: AUDIENCE, expiresIn: duracion(env.CAJA_TOKEN_EXPIRA) }
+    );
+
+    return { token, negocioCaja, urlCaja, secreto };
+}
+
 // Fábrica para poder probar el handler sin base de datos ni servidor.
 function crearTokenHandler({ pool = db, env = process.env, ahora = () => new Date() } = {}) {
     return async function emitirTokenCaja(req, res) {
         try {
-            const secreto = env.CAJA_JWT_SECRET;
-            const urlCaja = env.CAJA_URL;
-            if (!secreto || !urlCaja) {
-                console.error('[Caja] Faltan CAJA_JWT_SECRET y/o CAJA_URL en las variables de entorno');
-                return res.status(503).json({
-                    error: 'La caja no está configurada en este servidor',
-                    codigo: 'CAJA_NO_CONFIGURADA'
-                });
-            }
-
-            const { id, nombre, plan } = req.negocio;
-
-            if (!hasFeature(plan, 'cajaInventario')) {
-                return res.status(403).json({
-                    error: 'Tu plan no incluye la caja. Cambia al plan Emprendedor para usarla.',
-                    codigo: 'PLAN_INSUFICIENTE',
-                    plan_actual: plan,
-                    upgrade_url: '/dashboard/plan'
-                });
-            }
-
-            const [rows] = await pool.execute(
-                `SELECT suscripcion_activa, suscripcion_inicio, suscripcion_fin, trial_hasta
-                 FROM negocios WHERE id = ?`,
-                [id]
-            );
-            if (!rows[0]) {
-                return res.status(404).json({ error: 'Negocio no encontrado', codigo: 'NEGOCIO_NO_EXISTE' });
-            }
-
-            const { estado, vigente_hasta } = estadoParaCaja(rows[0], ahora());
-
-            const enlaces = parsearEnlaces(env.CAJA_ENLACES);
-            const correo = String(req.negocio.email || '').trim().toLowerCase();
-            const enlazado = enlaces.porEmail.get(correo) ?? enlaces.porId.get(id);
-            const negocioCaja = enlazado ?? id;
-            const crudo = String(env.CAJA_NEGOCIO_RESERVADO ?? '').trim();
-            const reservado = /^\d+$/.test(crudo) ? Number(crudo) : NEGOCIO_RESERVADO_POR_DEFECTO;   // 0 lo apaga
-            if (enlazado === undefined && negocioCaja === reservado) {
-                console.error(`[Caja] La cuenta ${id} coincide con el negocio reservado ${reservado} de la caja y no está enlazada: no se emite token`);
-                return res.status(403).json({
-                    error: 'Esta cuenta todavía no se puede conectar a la caja. Escríbenos y la activamos.',
-                    codigo: 'CAJA_NEGOCIO_RESERVADO'
-                });
-            }
-            if (enlazado !== undefined) console.log(`[Caja] Cuenta ${id} enlazada al negocio ${negocioCaja} de la caja`);
-
-            const token = jwt.sign(
-                { negocio_id: negocioCaja, nombre, plan, estado, vigente_hasta },
-                secreto,
-                { algorithm: 'HS256', issuer: ISSUER, audience: AUDIENCE, expiresIn: duracion(env.CAJA_TOKEN_EXPIRA) }
-            );
+            const acceso = await prepararAcceso(req, { pool, env, ahora });
+            if (acceso.fallo) return res.status(acceso.fallo.status).json(acceso.fallo.body);
+            const { token, negocioCaja, urlCaja, secreto } = acceso;
 
             console.log(`[Caja] Acceso firmado para el negocio ${negocioCaja} con una clave de ${huellaDeClave(secreto)}`);
 
@@ -151,10 +161,72 @@ function crearTokenHandler({ pool = db, env = process.env, ahora = () => new Dat
     };
 }
 
+// Las analíticas de la caja dentro del panel de Antigravity. El navegador nunca habla con la caja: lo hace este
+// servidor con un token de 5 minutos, así el plan y el negocio se comprueban aquí y el panel no necesita CORS.
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+function hoyBogota(ahora) {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(ahora);
+}
+
+function rangoDe(query, ahora) {
+    const hoy = hoyBogota(ahora);
+    const hasta = FECHA.test(query.hasta || '') ? query.hasta : hoy;
+    let desde = FECHA.test(query.desde || '') ? query.desde : null;
+    if (!desde) {
+        const d = new Date(`${hasta}T12:00:00Z`);
+        d.setUTCDate(d.getUTCDate() - 29);
+        desde = d.toISOString().slice(0, 10);
+    }
+    return desde <= hasta ? { desde, hasta } : { desde: hasta, hasta: desde };
+}
+
+function crearAnaliticasHandler({ pool = db, env = process.env, ahora = () => new Date(), pedir = fetch } = {}) {
+    return async function analiticasCaja(req, res) {
+        try {
+            const acceso = await prepararAcceso(req, { pool, env, ahora });
+            if (acceso.fallo) return res.status(acceso.fallo.status).json(acceso.fallo.body);
+
+            // Un token propio y corto: el de 7 días solo sirve para la pantalla de la caja.
+            const secreto = env.CAJA_JWT_SECRET;
+            const { negocio_id, nombre, plan, estado, vigente_hasta } = jwt.decode(acceso.token);
+            const corto = jwt.sign({ negocio_id, nombre, plan, estado, vigente_hasta }, secreto,
+                { algorithm: 'HS256', issuer: ISSUER, audience: AUDIENCE, expiresIn: '5m' });
+
+            const { desde, hasta } = rangoDe(req.query || {}, ahora());
+            const mes = MES.test(String(req.query?.mes || '')) ? String(req.query.mes) : hasta.slice(0, 7);
+            const base = acceso.urlCaja.replace(/\/+$/, '');
+            const cabeceras = { Authorization: `Bearer ${corto}`, Accept: 'application/json' };
+            const leer = async (ruta) => {
+                const r = await pedir(base + ruta, { headers: cabeceras, signal: AbortSignal.timeout(15000) });
+                if (!r.ok) throw Object.assign(new Error(`La caja respondió ${r.status} en ${ruta.split('?')[0]}`), { estadoCaja: r.status });
+                return r.json();
+            };
+
+            const [reporte, cierre] = await Promise.all([
+                leer(`/api/reportes?desde=${desde}&hasta=${hasta}`),
+                leer(`/api/reportes/mes?mes=${mes}`),
+            ]);
+
+            res.json({ origen: 'caja', negocio: { id: acceso.negocioCaja, nombre }, desde, hasta, mes, reporte, cierre });
+        } catch (error) {
+            console.error('[Caja] Error leyendo analíticas:', error.message);
+            res.status(502).json({
+                error: 'No pudimos leer los datos de tu caja. Intenta de nuevo en un momento.',
+                codigo: 'CAJA_NO_RESPONDE'
+            });
+        }
+    };
+}
+
 router.post('/token', verificarAuth, injectTenantId, crearTokenHandler());
+router.get('/analiticas', verificarAuth, injectTenantId, crearAnaliticasHandler());
 
 module.exports = router;
 module.exports.crearTokenHandler = crearTokenHandler;
+module.exports.crearAnaliticasHandler = crearAnaliticasHandler;
+module.exports.rangoDe = rangoDe;
 module.exports.estadoParaCaja = estadoParaCaja;
 module.exports.parsearEnlaces = parsearEnlaces;
 module.exports.huellaDeClave = huellaDeClave;
