@@ -11,8 +11,6 @@ import Logo from '../Logo';
 import CommandPalette from './CommandPalette';
 import AtajosTeclado from './AtajosTeclado';
 import BannersGlobales from '../BannersGlobales';
-import ColorNegocio from '../ColorNegocio';
-import { esPlanCaja } from '../../utils/planFeatures';
 import { useNegocio } from '../../hooks/useNegocio';
 import { ITEM_ADMIN, BARRA_INFERIOR, estaBloqueado, textoBloqueo, planLabel, gruposParaNegocio, seccionDe, rutaDeSeccion } from './navConfig';
 
@@ -211,7 +209,6 @@ export default function AppShell() {
         <BannersGlobales />
 
         <main id="contenido" className="flex-1 pb-24 lg:pb-0">
-          {esPlanCaja(plan) && <ColorNegocio />}
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={pathname}
