@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AVISO_SESION_VENCIDA } from '../services/sesionVencida';
+import { limpiarCodigoApp, formatearCodigoRespaldo } from '../services/codigo2fa';
 import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
@@ -16,16 +17,21 @@ const LoginPage = () => {
 
     const [token2fa, setToken2fa] = useState(null);
     const [codigo, setCodigo] = useState('');
+    const [usarRespaldo, setUsarRespaldo] = useState(false);
 
     const { login, login2fa } = useAuth();
     const navigate = useNavigate();
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
+    // Vuelve al correo y la contraseña (o cambia de tipo de código) sin arrastrar lo escrito.
+    const volver = () => { setToken2fa(null); setCodigo(''); setPassword(''); setError(''); setUsarRespaldo(false); };
+    const cambiarTipoDeCodigo = () => { setUsarRespaldo((v) => !v); setCodigo(''); setError(''); };
+
+    const enviar = async (codigoEscrito) => {
+        if (isLoading) return;
         setIsLoading(true);
         setError('');
 
-        const result = token2fa ? await login2fa(token2fa, codigo) : await login(email, password);
+        const result = token2fa ? await login2fa(token2fa, codigoEscrito) : await login(email, password);
 
         if (result.requiere2fa) {
             setToken2fa(result.token2fa);
@@ -42,9 +48,25 @@ const LoginPage = () => {
             navigate('/dashboard');
         } else {
             setError(result.error);
-            if (result.expirado) { setToken2fa(null); setCodigo(''); setPassword(''); }
+            if (result.expirado) { setToken2fa(null); setCodigo(''); setPassword(''); setUsarRespaldo(false); }
+            else if (token2fa) setCodigo('');
+            // El servidor ya no puede leer la app autenticadora: solo sirve un código de respaldo.
+            if (result.codigo === '2FA_ILEGIBLE') setUsarRespaldo(true);
         }
         setIsLoading(false);
+    };
+
+    const handleSubmit = (e) => {
+        e.preventDefault();
+        enviar(codigo);
+    };
+
+    // Con los 6 dígitos completos se envía solo, sin tener que tocar el botón.
+    const escribirCodigo = (valor) => {
+        if (usarRespaldo) { setCodigo(formatearCodigoRespaldo(valor)); return; }
+        const limpio = limpiarCodigoApp(valor);
+        setCodigo(limpio);
+        if (limpio.length === 6 && limpio !== codigo) enviar(limpio);
     };
 
     return (
@@ -85,30 +107,48 @@ const LoginPage = () => {
                             animate={{ opacity: 1, x: 0 }}
                             className="bg-danger/10 border border-danger/20 p-4 rounded-xl flex items-center gap-3 text-danger-text text-sm"
                         >
-                            <AlertCircle size={18} />
+                            <AlertCircle size={18} className="shrink-0" />
                             <span>{error}</span>
                         </motion.div>
                     )}
 
                     {token2fa ? (
                     <div className="space-y-2">
-                        <label className="text-xs font-mono uppercase tracking-wider text-muted px-1">Código de verificación</label>
+                        <label htmlFor="codigo-2fa" className="text-xs font-mono uppercase tracking-wider text-muted px-1">
+                            {usarRespaldo ? 'Código de respaldo' : 'Código de verificación'}
+                        </label>
                         <div className="relative">
                             <ShieldCheck className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" size={18} />
                             <input
+                                id="codigo-2fa"
+                                key={usarRespaldo ? 'respaldo' : 'app'}
                                 type="text"
-                                inputMode="numeric"
-                                autoComplete="one-time-code"
+                                inputMode={usarRespaldo ? 'text' : 'numeric'}
+                                autoComplete={usarRespaldo ? 'off' : 'one-time-code'}
+                                autoCapitalize="characters"
+                                spellCheck={false}
                                 autoFocus
                                 required
-                                maxLength={12}
+                                readOnly={isLoading}
                                 value={codigo}
-                                onChange={(e) => setCodigo(e.target.value)}
-                                className="w-full bg-white border border-border rounded-xl py-3.5 pl-12 pr-4 text-white tracking-widest focus:outline-none focus:border-accent transition-all duration-300"
-                                placeholder="123456"
+                                onChange={(e) => escribirCodigo(e.target.value)}
+                                className="w-full bg-white border border-border rounded-xl py-3.5 pl-12 pr-4 text-text tracking-widest focus:outline-none focus:border-accent transition-all duration-300"
+                                placeholder={usarRespaldo ? 'ABCD-EFGH' : '123456'}
                             />
                         </div>
-                        <p className="text-muted text-xs px-1">Abre tu app autenticadora e ingresa el código de 6 dígitos. ¿Perdiste tu celular? Usa un código de respaldo.</p>
+                        <p className="text-muted text-xs px-1">
+                            {usarRespaldo
+                                ? 'Es uno de los códigos que guardaste al activar la verificación. Cada uno sirve una sola vez.'
+                                : 'Abre tu app autenticadora y escribe el código de 6 dígitos de Antigravity.'}
+                        </p>
+                        <div className="flex justify-between gap-4 px-1 pt-2 text-xs">
+                            <button type="button" onClick={volver} className="shrink-0 whitespace-nowrap text-muted hover:text-accent transition-colors">
+                                ← Volver
+                            </button>
+                            <button type="button" onClick={cambiarTipoDeCodigo} className="text-accent hover:underline text-right">
+                                {usarRespaldo ? 'Usar mi app autenticadora' : '¿Sin tu celular? Usar código de respaldo'}
+                            </button>
+                        </div>
                     </div>
                     ) : (
                     <>

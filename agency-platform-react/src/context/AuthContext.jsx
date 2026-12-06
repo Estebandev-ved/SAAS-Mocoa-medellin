@@ -54,7 +54,8 @@ export const AuthProvider = ({ children }) => {
       }
       return { success: false, error: response.error };
     } catch (error) {
-      return { success: false, error: mensajeError(error), expirado: error.response?.data?.codigo === 'TOKEN_2FA_EXPIRADO' };
+      const codigoError = error.response?.data?.codigo;
+      return { success: false, error: mensajeError(error), codigo: codigoError, expirado: codigoError === 'TOKEN_2FA_EXPIRADO' };
     }
   };
 

@@ -9,6 +9,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import { limpiarCodigoApp } from '../services/codigo2fa';
 import QRCode from 'qrcode';
 import ActivarAvisos from '../components/ActivarAvisos';
 import SelectorTipoNegocio from '../components/SelectorTipoNegocio';
@@ -1305,6 +1306,8 @@ function DosFactoresCard() {
   const [fase, setFase] = useState('inicio'); // inicio | escanear | codigos | desactivar | regenerar
   const [qr, setQr] = useState('');
   const [secreto, setSecreto] = useState('');
+  const [enlaceApp, setEnlaceApp] = useState('');
+  const [copiado, setCopiado] = useState(''); // 'clave' | 'codigos'
   const [codigo, setCodigo] = useState('');
   const [password, setPassword] = useState('');
   const [codigosRespaldo, setCodigosRespaldo] = useState([]);
@@ -1325,7 +1328,11 @@ function DosFactoresCard() {
       .catch(() => setEstado({ activo: false, codigos_respaldo_restantes: 0 }));
   }, []);
 
-  const reiniciar = () => { setFase('inicio'); setCodigo(''); setPassword(''); setError(''); };
+  const reiniciar = () => { setFase('inicio'); setCodigo(''); setPassword(''); setError(''); setCopiado(''); };
+  const copiar = async (cual, texto) => {
+    try { await navigator.clipboard.writeText(texto); setCopiado(cual); }
+    catch { setError('No pudimos copiar. Mantén presionado el texto para copiarlo.'); }
+  };
   const ejecutar = async (accion) => {
     setCargando(true); setError('');
     try { await accion(); } catch (err) {
@@ -1337,13 +1344,15 @@ function DosFactoresCard() {
   const iniciar = () => ejecutar(async () => {
     const { data } = await api.post('/auth/2fa/setup');
     setSecreto(data.secreto);
+    setEnlaceApp(data.otpauth_url);
+    setCopiado('');
     setQr(await QRCode.toDataURL(data.otpauth_url, { width: 200, margin: 1 }));
     setFase('escanear');
   });
   const activar = (e) => { e.preventDefault(); ejecutar(async () => {
     const { data } = await api.post('/auth/2fa/activar', { codigo });
     setCodigosRespaldo(data.codigos_respaldo);
-    setFase('codigos'); setCodigo(''); setQr(''); setSecreto('');
+    setFase('codigos'); setCodigo(''); setQr(''); setSecreto(''); setEnlaceApp(''); setCopiado('');
     updateUser?.({ dos_factores: true });
     cargar();
   }); };
@@ -1355,7 +1364,7 @@ function DosFactoresCard() {
   const regenerar = (e) => { e.preventDefault(); ejecutar(async () => {
     const { data } = await api.post('/auth/2fa/codigos-respaldo', { password, codigo });
     setCodigosRespaldo(data.codigos_respaldo);
-    setFase('codigos'); setCodigo(''); setPassword(''); cargar();
+    setFase('codigos'); setCodigo(''); setPassword(''); setCopiado(''); cargar();
   }); };
 
   const descargarCodigos = () => {
@@ -1390,6 +1399,15 @@ function DosFactoresCard() {
               <CheckCircle2 className="w-4 h-4 text-accent" /> Activada
               <span className="font-normal text-muted">· te quedan {estado.codigos_respaldo_restantes} códigos de respaldo</span>
             </p>
+            {estado.legible === false ? (
+              <p className="text-sm bg-warn/15 text-warn-text p-4 rounded-xl" role="alert">
+                Tu app autenticadora ya no funciona con esta cuenta. Toca <strong>Desactivar</strong> usando tu contraseña y un código de respaldo, y después actívala de nuevo.
+              </p>
+            ) : estado.codigos_respaldo_restantes <= 2 && (
+              <p className="text-sm bg-warn/15 text-warn-text p-4 rounded-xl" role="status">
+                Te quedan pocos códigos de respaldo. Genera unos nuevos para no quedarte por fuera si pierdes el celular.
+              </p>
+            )}
             <div className="flex flex-wrap gap-3">
               <button className={botonSecundario} onClick={() => { setError(''); setFase('regenerar'); }}>Generar códigos de respaldo nuevos</button>
               <button className={botonSecundario} onClick={() => { setError(''); setFase('desactivar'); }}>Desactivar</button>
@@ -1411,8 +1429,14 @@ function DosFactoresCard() {
             <li>Escribe el código de 6 dígitos que te muestra la app.</li>
           </ol>
           {qr && <img src={qr} alt="Código QR para tu app autenticadora" width={200} height={200} className="rounded-lg border border-border" />}
+          <a href={enlaceApp} className={`${botonSecundario} inline-block text-sm`}>
+            ¿Estás en el celular? Abrir en mi app autenticadora
+          </a>
           <p className="text-xs text-muted break-all">Clave manual: <span className="font-mono text-text select-all">{secreto}</span></p>
-          <InputField value={codigo} onChange={(e) => setCodigo(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="123456" required />
+          <button type="button" className="text-xs text-accent hover:underline" onClick={() => copiar('clave', secreto)}>
+            {copiado === 'clave' ? 'Clave copiada ✓' : 'Copiar clave'}
+          </button>
+          <InputField value={codigo} onChange={(e) => setCodigo(limpiarCodigoApp(e.target.value))} inputMode="numeric" autoComplete="one-time-code" aria-label="Código de 6 dígitos" placeholder="123456" required />
           <div className="flex gap-3">
             <button type="submit" className={boton} disabled={cargando}>
               {cargando && <Loader2 className="w-4 h-4 animate-spin" />} Confirmar y activar
@@ -1429,7 +1453,10 @@ function DosFactoresCard() {
           <div className="grid grid-cols-2 gap-2 font-mono text-sm bg-black/5 rounded-xl p-4 select-all">
             {codigosRespaldo.map((c) => <span key={c}>{c}</span>)}
           </div>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
+            <button className={botonSecundario} onClick={() => copiar('codigos', codigosRespaldo.join('\n'))}>
+              {copiado === 'codigos' ? 'Copiados ✓' : 'Copiar'}
+            </button>
             <button className={botonSecundario} onClick={descargarCodigos}>Descargar .txt</button>
             <button className={boton} onClick={reiniciar}>Ya los guardé</button>
           </div>

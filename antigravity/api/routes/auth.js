@@ -328,7 +328,12 @@ router.get('/2fa/estado', verificarAuth, async (req, res) => {
         const n = await cargarNegocio2FA(req.negocioId);
         let restantes = 0;
         try { restantes = JSON.parse(n.totp_backup_codes || '[]').length; } catch (_) { /* vacío */ }
-        res.json({ activo: Boolean(n.totp_activo), codigos_respaldo_restantes: n.totp_activo ? restantes : 0 });
+        // legible = false: la clave del servidor cambió y la app autenticadora ya no sirve (hay que reconfigurar).
+        let legible = true;
+        if (n.totp_activo) {
+            try { totp.descifrar(n.totp_secret); } catch (_) { legible = false; }
+        }
+        res.json({ activo: Boolean(n.totp_activo), codigos_respaldo_restantes: n.totp_activo ? restantes : 0, legible });
     } catch (error) {
         console.error('[Auth] Error estado 2FA:', error);
         res.status(500).json({ error: 'Error consultando la verificación en dos pasos' });

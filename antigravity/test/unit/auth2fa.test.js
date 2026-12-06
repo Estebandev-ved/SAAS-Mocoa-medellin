@@ -158,8 +158,11 @@ test('si cambia la clave del servidor: el código de la app avisa sin contar fal
     const s = await post('/2fa/setup', {}, previa);
     const activado = await post('/2fa/activar', { codigo: totp.codigoEnPaso(s.data.secreto, totp.pasoActual()) }, previa);
     const codigos = activado.data.codigos_respaldo;
+    const estado = async () => (await fetch(`${base}/2fa/estado`, { headers: { Authorization: `Bearer ${previa}` } })).json();
+    assert.equal((await estado()).legible, true);
 
     process.env.TOTP_ENC_KEY = 'otra-llave-distinta';   // el secreto guardado ya no se puede descifrar
+    assert.equal((await estado()).legible, false, 'los ajustes deben poder avisar que hay que reconfigurar');
     const prev = console.error; console.error = () => {};
     try {
         const { data } = await login();

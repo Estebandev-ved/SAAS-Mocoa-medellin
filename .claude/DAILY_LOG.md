@@ -6,8 +6,17 @@
 - [x] Códigos de respaldo 2FA siguen sirviendo si cambia la clave; `TOTP_ENC_KEY` creada en Railway.
 - [x] `CAJA_JWT_SECRET` igualada en API y Caja (comprobada con `caja-check.js`).
 - [x] Caja: entrar con correo y contraseña de Antigravity (rama local `entrar-con-antigravity` de granizados-caja). API: `CAJA_ORIGENES`, acceso de 7 días.
-- [ ] Publicar ambos cambios y poner `CAJA_ORIGENES` (API) y `ANTIGRAVITY_API_URL` (Caja) en Railway.
-- [ ] Probar la entrada en producción y recién ahí poner `PIN_DUENO=false` en la Caja.
+- [x] Caja publicada y arriba (el 502 era el `JWT_SECRET` de la Caja con menos de 32 caracteres); el socio confirmó que ya entra.
+- [ ] Poner `PIN_DUENO=false` en la Caja (quitar el PIN) y quitar `LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY_OAUTH2_SERVER_RESOURCE`. Confirmar `CAJA_ORIGENES` en la API.
+- [ ] Cambiar `CAJA_JWT_SECRET` en ambas apps si no se hizo (su valor salió en una captura).
+
+### 🔐 Autenticador (2FA) mejorado
+- [x] Login en el celular: ya se pueden escribir los códigos de respaldo (llevan letras), botón "Volver", entra solo al sexto dígito.
+- [x] Ajustes: enlace para abrir la app autenticadora desde el mismo celular, botones de copiar, aviso si la app dejó de funcionar o quedan pocos códigos.
+- [x] 257 pruebas unitarias y build bien; flujo completo probado en vista de celular contra una API de prueba (no con MySQL ni en producción).
+- [x] Subido a `caja-emprendedor` (Railway publica la API desde ahí).
+- [ ] Confirmar que Vercel publicó el panel en producción (los push a esa rama pueden quedar solo como vista previa) y volver a activar el 2FA en la cuenta real.
+- [ ] Idea sin implementar: "recordar este dispositivo 30 días".
 
 ## 📅 Plan para Hoy: 2026-11-26
 
