@@ -1,5 +1,6 @@
 import { ArrowRight, RefreshCw, Undo2 } from 'lucide-react';
 import { Character } from '../Illustration';
+import { esPlanCaja } from '../../utils/planFeatures';
 import { formatDate, formatPrice, pluralDias } from './format';
 
 const CHIP = {
@@ -52,7 +53,9 @@ export default function EstadoCard({ sub, onElegirPlan, onReactivar, onCancelar,
     );
   } else {
     titulo = estado === 'vencida' ? 'Tu período terminó' : 'Aún no has activado un plan';
-    detalle = 'Elige un plan para seguir usando el bot, tus pedidos y tus domicilios.';
+    detalle = esPlanCaja(sub.plan)
+      ? 'Elige un plan para seguir usando tu caja, tu inventario y tus estadísticas.'
+      : 'Elige un plan para seguir usando el bot, tus pedidos y tus domicilios.';
     accion = <button onClick={onElegirPlan} className={BTN_PRIMARIO}>Elegir plan <ArrowRight size={16} /></button>;
   }
 

@@ -6,7 +6,7 @@ import VerificarUniversitario from './VerificarUniversitario';
 const BTN_PRIMARIO =
   'h-11 px-5 rounded-xl bg-accent hover:bg-accent2 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:cursor-not-allowed';
 const BTN_SECUNDARIO =
-  'h-11 px-5 rounded-xl bg-white hover:bg-bg2 text-text text-sm font-semibold border border-[#C9C9C9] transition-colors';
+  'h-11 px-5 rounded-xl bg-white hover:bg-bg2 text-text text-sm font-semibold border border-muted/40 transition-colors';
 
 function Resumen({ info, modo }) {
   const destino = info.plan_destino;

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Loader2, AlertCircle, RefreshCw, TrendingUp, TrendingDown } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { AlertCircle, RefreshCw, TrendingUp, TrendingDown } from 'lucide-react';
 import { leerAnaliticas, textoDeError } from '../services/cajaDatos';
 import usePreferencias from '../hooks/usePreferencias';
 import { formatearMoneda } from '../utils/preferencias';
@@ -7,6 +8,8 @@ import { rangoDePeriodo, variacion, maximo, indiceDelMejor, horaCorta, diaLargo 
 import { useAuth } from '../context/AuthContext';
 import Monograma from './caja/Monograma';
 import ComoPagan from './caja/ComoPagan';
+import EmptyState from './EmptyState';
+import { EsqueletoEstadisticas } from './caja/Esqueletos';
 
 const PERIODOS = [
     { id: '7', etiqueta: '7 días' },
@@ -71,6 +74,7 @@ function Barras({ titulo, frase, datos, formato, alto = 144 }) {
 export default function AnalyticsCaja() {
     const prefs = usePreferencias();
     const { user } = useAuth();
+    const navigate = useNavigate();
     const [periodo, setPeriodo] = useState('30');
     const [data, setData] = useState(null);
     const [cargando, setCargando] = useState(true);
@@ -134,7 +138,7 @@ export default function AnalyticsCaja() {
                         <div role="group" aria-label="Periodo" className="flex flex-1 sm:flex-none rounded-xl border border-border overflow-hidden bg-bg">
                             {PERIODOS.map((p) => (
                                 <button key={p.id} type="button" onClick={() => setPeriodo(p.id)} aria-pressed={periodo === p.id}
-                                    className={`flex-1 px-4 py-2 text-sm transition-colors ${periodo === p.id ? 'bg-accent text-bg font-semibold' : 'text-muted hover:text-text'}`}>
+                                    className={`flex-1 whitespace-nowrap px-3 sm:px-4 py-2 text-sm transition-colors ${periodo === p.id ? 'bg-accent text-bg font-semibold' : 'text-muted hover:text-text'}`}>
                                     {p.etiqueta}
                                 </button>
                             ))}
@@ -151,9 +155,15 @@ export default function AnalyticsCaja() {
                         <AlertCircle size={18} className="shrink-0" /><span>{error}</span>
                     </div>
                 )}
-                {cargando && !data && <div className="flex justify-center py-24"><Loader2 className="animate-spin text-accent" size={32} /></div>}
+                {cargando && !data && !error && <EsqueletoEstadisticas />}
 
-                {t && (
+                {t && t.unidades === 0 && (
+                    <EmptyState character="nova" title="Todavía no hay ventas en este periodo"
+                        description="Cuando vendas desde tu caja, aquí verás cuánto ganas, tus mejores días y lo que más se vende."
+                        action={<button type="button" onClick={() => navigate('/caja')} className="px-5 py-2.5 rounded-xl bg-accent text-bg font-semibold hover:opacity-90 transition-opacity">Abrir mi caja</button>} />
+                )}
+
+                {t && t.unidades > 0 && (
                     <div className={`transition-opacity ${cargando ? 'opacity-60' : ''}`}>
                         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
                             <div className="col-span-2 rounded-2xl p-6 bg-accent-dim border border-accent/20">

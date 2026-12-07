@@ -14,10 +14,10 @@ export default function SeccionLayout() {
   const { user } = useAuth();
   const { puede } = useNegocio();
   const conCocina = puede('cocina');
-  const grupos = useMemo(() => gruposParaNegocio({ conCocina }), [conCocina]);
+  const plan = user?.plan || 'starter';
+  const grupos = useMemo(() => gruposParaNegocio({ conCocina, plan }), [conCocina, plan]);
   const seccion = seccionDe(grupos, pathname);
   const tabs = seccion ? pestanasDe(seccion) : [];
-  const plan = user?.plan || 'starter';
 
   return (
     <>

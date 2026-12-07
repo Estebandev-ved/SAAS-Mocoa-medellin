@@ -15,7 +15,7 @@ export default function PlanCard({ plan, relacion, onSelect, bloqueado }) {
   return (
     <article
       className={`relative bg-white rounded-2xl p-6 flex flex-col border ${
-        actual ? 'border-accent border-2' : plan.popular ? 'border-[#C9C9C9]' : 'border-border'
+        actual ? 'border-accent border-2 shadow-[0_0_0_4px_var(--accent-dim)]' : plan.popular ? 'border-muted/40' : 'border-border'
       }`}
       aria-label={`Plan ${plan.nombre}`}
     >
@@ -73,7 +73,7 @@ export default function PlanCard({ plan, relacion, onSelect, bloqueado }) {
             className={`w-full h-11 rounded-xl text-sm font-semibold transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
               primario
                 ? 'bg-accent hover:bg-accent2 text-white'
-                : 'bg-white hover:bg-bg2 text-text border border-[#C9C9C9]'
+                : 'bg-white hover:bg-bg2 text-text border border-muted/40'
             }`}
           >
             {TEXTO_BOTON[relacion](plan.nombre)}

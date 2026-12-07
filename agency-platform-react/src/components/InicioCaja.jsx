@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowRight, Loader2, RefreshCw, Store, PackageOpen } from 'lucide-react';
+import { AlertCircle, ArrowRight, RefreshCw, Store, PackageOpen } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import usePreferencias from '../hooks/usePreferencias';
+import useConteo from '../hooks/useConteo';
 import { formatearMoneda } from '../utils/preferencias';
 import { leerHoy, textoDeError } from '../services/cajaDatos';
 import Monograma from './caja/Monograma';
 import ComoPagan from './caja/ComoPagan';
+import { EsqueletoInicio } from './caja/Esqueletos';
 
 const METODO = { NEQUI: 'Nequi', EFECTIVO: 'Efectivo', FIADO: 'Fiado', MIXTO: 'Mixto', REGALO: 'Regalo', CONSUMO: 'Consumo', FALTANTE: 'Faltante' };
 
@@ -24,20 +26,23 @@ const fechaLarga = () => {
 function AnilloMeta({ total, meta, racha, dinero }) {
     const R = 52;
     const C = 2 * Math.PI * R;
-    const avance = meta > 0 ? Math.min(total / meta, 1) : 0;
+    const [pintado, setPintado] = useState(false);
+    useEffect(() => { const t = requestAnimationFrame(() => setPintado(true)); return () => cancelAnimationFrame(t); }, []);
+    const avance = meta > 0 && pintado ? Math.min(total / meta, 1) : 0;
+    const avanceReal = meta > 0 ? Math.min(total / meta, 1) : 0;
     const cumplida = meta > 0 && total >= meta;
     return (
         <div className="flex items-center gap-5">
             <div className="relative shrink-0" style={{ width: 128, height: 128 }}>
                 <svg viewBox="0 0 128 128" width="128" height="128" className="-rotate-90" role="img"
-                    aria-label={meta > 0 ? `Llevas el ${Math.round(avance * 100)}% de la meta del día` : 'Sin meta diaria'}>
+                    aria-label={meta > 0 ? `Llevas el ${Math.round(avanceReal * 100)}% de la meta del día` : 'Sin meta diaria'}>
                     <circle cx="64" cy="64" r={R} fill="none" strokeWidth="10" className="stroke-bg3" />
                     <circle cx="64" cy="64" r={R} fill="none" strokeWidth="10" strokeLinecap="round"
-                        className="stroke-accent transition-[stroke-dashoffset] duration-700"
+                        className="stroke-accent transition-[stroke-dashoffset] duration-1000 ease-out motion-reduce:transition-none"
                         strokeDasharray={C} strokeDashoffset={C * (1 - avance)} />
                 </svg>
                 <span className="absolute inset-0 flex items-center justify-center font-head text-2xl font-bold tabular-nums">
-                    {meta > 0 ? `${Math.round(avance * 100)}%` : '—'}
+                    {meta > 0 ? `${Math.round(avanceReal * 100)}%` : '—'}
                 </span>
             </div>
             <div className="min-w-0">
@@ -80,6 +85,7 @@ export default function InicioCaja() {
     const nombre = data?.negocio?.nombre || user?.nombre || 'tu negocio';
     const hoy = data?.hoy;
     const sinVentas = hoy && hoy.unidades === 0;
+    const totalVisible = useConteo(hoy?.total || 0);
     const masVendido = hoy?.porSabor?.length ? Math.max(...hoy.porSabor.map((s) => s.unidades)) : 0;
 
     return (
@@ -111,14 +117,14 @@ export default function InicioCaja() {
                     </div>
                 )}
 
-                {cargando && !data && <div className="flex justify-center py-24"><Loader2 className="animate-spin text-accent" size={32} /></div>}
+                {cargando && !data && !error && <EsqueletoInicio />}
 
                 {hoy && (
                     <>
                         <section className="glass rounded-3xl border border-border p-6 sm:p-8 mb-6 grid gap-8 lg:grid-cols-[1.3fr_1fr] items-center">
                             <div>
                                 <p className="text-sm text-muted mb-1">Vendido hoy</p>
-                                <p className="font-head font-bold tabular-nums leading-none text-[2.75rem] sm:text-6xl break-words">{dinero(hoy.total)}</p>
+                                <p className="font-head font-bold tabular-nums leading-none text-[2.75rem] sm:text-6xl break-words">{dinero(totalVisible)}</p>
                                 <p className="mt-3 text-muted">
                                     {sinVentas
                                         ? 'Todavía no vendes hoy. En cuanto registres la primera venta, aparece aquí.'

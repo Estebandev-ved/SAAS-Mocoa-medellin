@@ -22,7 +22,7 @@ export default function CancelarModal({ sub, enviando, onConfirm, onClose }) {
         onChange={(e) => setMotivo(e.target.value)}
         maxLength={500}
         rows={3}
-        className="w-full bg-white border border-[#C9C9C9] rounded-xl px-4 py-3 text-text text-sm placeholder:text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-colors resize-none"
+        className="w-full bg-white border border-muted/40 rounded-xl px-4 py-3 text-text text-sm placeholder:text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-colors resize-none"
         placeholder="Tu opinión nos ayuda a mejorar"
       />
 

@@ -11,8 +11,9 @@ import Logo from '../Logo';
 import CommandPalette from './CommandPalette';
 import AtajosTeclado from './AtajosTeclado';
 import BannersGlobales from '../BannersGlobales';
+import { esPlanCaja } from '../../utils/planFeatures';
 import { useNegocio } from '../../hooks/useNegocio';
-import { ITEM_ADMIN, BARRA_INFERIOR, estaBloqueado, textoBloqueo, planLabel, gruposParaNegocio, seccionDe, rutaDeSeccion } from './navConfig';
+import { ITEM_ADMIN, BARRA_INFERIOR, BARRA_INFERIOR_CAJA, estaBloqueado, textoBloqueo, planLabel, gruposParaNegocio, seccionDe, rutaDeSeccion } from './navConfig';
 
 const PlanIcon = ({ plan, size = 16 }) => {
   const c = 'text-[#E53935]';
@@ -87,7 +88,7 @@ export default function AppShell() {
   const { puede } = useNegocio();
   const conCocina = puede('cocina');
   // Herramientas por tipo de negocio (utils/capacidades.js): el modo cocina es una pestaña más de Ventas
-  const grupos = useMemo(() => gruposParaNegocio({ conCocina }), [conCocina]);
+  const grupos = useMemo(() => gruposParaNegocio({ conCocina, plan }), [conCocina, plan]);
   const esAdmin = user?.rol === 'admin' || user?.rol === 'superadmin';
   // Todas las pantallas (también las que son pestañas) para la paleta Ctrl+K y el título del celular
   const todos = useMemo(() => {
@@ -136,7 +137,7 @@ export default function AppShell() {
 
   if (!loading && !isAuthenticated) return <Navigate to="/login" replace />;
 
-  const barra = BARRA_INFERIOR.map((p) => todos.find((i) => i.path === p)).filter(Boolean);
+  const barra = (esPlanCaja(plan) ? BARRA_INFERIOR_CAJA : BARRA_INFERIOR).map((p) => todos.find((i) => i.path === p)).filter(Boolean);
   const tituloActual = todos.find((i) => i.path === pathname)?.label || '';
 
   return (

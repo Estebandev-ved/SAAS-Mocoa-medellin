@@ -4,7 +4,7 @@ import api from '../../services/api';
 import { mensajeDeError } from './format';
 
 const INPUT =
-  'w-full h-11 bg-white border border-[#C9C9C9] rounded-xl px-4 text-base text-text placeholder:text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent';
+  'w-full h-11 bg-white border border-muted/40 rounded-xl px-4 text-base text-text placeholder:text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent';
 const BTN =
   'h-11 px-5 rounded-xl bg-accent hover:bg-accent2 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:cursor-not-allowed';
 

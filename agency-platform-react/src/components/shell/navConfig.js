@@ -94,9 +94,27 @@ export function insertarDespuesDe(grupos, grupoId, despuesDePath, item) {
   });
 }
 
-/** Los grupos con las herramientas que aplican a este negocio (hoy: modo cocina en restaurantes). */
-export function gruposParaNegocio({ conCocina = false } = {}) {
-  return conCocina ? insertarDespuesDe(GRUPOS, 'ventas', '/pedidos', ITEM_COCINA) : GRUPOS;
+// Planes con caja (Emprendedor y Universitario): no tienen bot, así que se les muestra solo lo que usan.
+export const BARRA_INFERIOR_CAJA = ['/dashboard', '/caja', '/analytics', '/productos'];
+const SIN_BOT = ['mensajes', 'marketing'];
+const RUTAS_DE_CANALES = ['/canales', '/whatsapp', '/multichannel', '/voice'];
+
+function gruposDeCaja(grupos) {
+  return grupos
+    .filter((g) => !SIN_BOT.includes(g.id))
+    .map((g) => {
+      if (g.id === 'ventas') return { ...g, label: 'Mi caja', icon: Store, items: [{ icon: Store, label: 'Mi caja', path: '/caja' }] };
+      if (g.id === 'productos') return { ...g, items: g.items.filter((i) => i.lock !== 'domicilios') };
+      if (g.id === 'reportes') return { ...g, items: g.items.filter((i) => i.lock !== 'bot') };
+      if (g.id === 'ajustes') return { ...g, items: g.items.filter((i) => !RUTAS_DE_CANALES.includes(i.path)) };
+      return g;
+    });
+}
+
+/** Los grupos con las herramientas que aplican a este negocio: modo cocina en restaurantes y menú corto en planes con caja. */
+export function gruposParaNegocio({ conCocina = false, plan } = {}) {
+  const base = conCocina ? insertarDespuesDe(GRUPOS, 'ventas', '/pedidos', ITEM_COCINA) : GRUPOS;
+  return esPlanCaja(plan) ? gruposDeCaja(base) : base;
 }
 
 const coincide = (item, pathname) => pathname === item.path || (item.incluye || []).includes(pathname);
