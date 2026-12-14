@@ -1,107 +1,53 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ExternalLink, Loader2, Store } from 'lucide-react';
-import api from '../services/api';
+import { Store } from 'lucide-react';
 import { usePlan } from '../components/PlanGate';
 import Toast from '../components/Toast';
-import { mensajeDeError } from '../components/suscripcion/format';
+import GuiaCaja from '../components/caja/GuiaCaja';
+import useAbrirCaja from '../hooks/useAbrirCaja';
 
 export default function CajaPage() {
   const navigate = useNavigate();
   const { hasFeature } = usePlan();
-  const [abriendo, setAbriendo] = useState(false);
-  const [toast, setToast] = useState(null);
-  const [sinPlan, setSinPlan] = useState(false);
+  const { abrir, abriendo, error, limpiarError } = useAbrirCaja();
 
   // El plan del usuario viene del login; el servidor es quien decide de verdad
   // (responde 403 si el plan no incluye la caja), así que aquí solo se usa para
   // mostrar el mensaje correcto desde el principio.
   // La marca de la caja está dentro de `features` en planFeatures.js: con 'caja' a secas la respuesta era siempre
   // "no" y ni el plan Emprendedor podía abrir la caja desde esta pantalla.
-  const incluida = hasFeature('features.caja') && !sinPlan;
-
-  async function abrirCaja() {
-    // La pestaña se abre ANTES de pedir el token, dentro del clic del usuario:
-    // si se abriera después del await, el navegador la tomaría por un popup y
-    // la bloquearía.
-    const pestana = window.open('about:blank', '_blank');
-    if (pestana) pestana.opener = null;
-
-    setAbriendo(true);
-    try {
-      const { data } = await api.post('/caja/token');
-      if (pestana) {
-        pestana.location.href = data.url;
-      } else {
-        // Popups bloqueados del todo: se navega en esta misma pestaña.
-        window.location.href = data.url;
-      }
-    } catch (err) {
-      if (pestana) pestana.close();
-      if (err?.response?.status === 403) setSinPlan(true);
-      setToast({
-        type: 'error',
-        message: mensajeDeError(err, 'No pudimos abrir la caja. Intenta de nuevo.'),
-      });
-    } finally {
-      setAbriendo(false);
-    }
-  }
+  const incluida = hasFeature('features.caja') && !error?.sinPlan;
 
   return (
-    <div className="min-h-screen bg-bg">
-      {toast && <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
+    <div className="min-h-screen bg-bg2">
+      {error && <Toast type="error" message={error.mensaje} onClose={limpiarError} />}
 
       <header className="sticky top-0 z-40 bg-bg2/80 backdrop-blur-xl border-b border-border">
-        <div className="max-w-4xl mx-auto px-4 py-4 flex items-center gap-3">
-          <div>
-            <h1 className="font-head text-xl text-text">Caja</h1>
-            <p className="text-xs text-muted">Inventario, ventas y plata de tu emprendimiento.</p>
-          </div>
+        <div className="max-w-3xl mx-auto px-4 py-4">
+          <h1 className="font-head text-xl text-text">Mi caja</h1>
+          <p className="text-xs text-muted">Inventario, ventas y plata de tu emprendimiento.</p>
         </div>
       </header>
 
-      <main className="max-w-4xl mx-auto px-4 py-10">
-        <section className="bg-white border border-border rounded-2xl p-8 text-center max-w-xl mx-auto">
-          <div className="w-14 h-14 bg-accent-dim rounded-2xl flex items-center justify-center mx-auto mb-5">
-            <Store className="w-7 h-7 text-accent" aria-hidden="true" />
-          </div>
-
-          {incluida ? (
-            <>
-              <h2 className="font-head text-2xl font-bold text-text">Abre tu caja</h2>
-              <p className="text-muted text-sm mt-3">
-                La caja se abre en una pestaña nueva. Entras con tu cuenta de Antigravity, sin volver a
-                iniciar sesión.
-              </p>
-              <button
-                onClick={abrirCaja}
-                disabled={abriendo}
-                className="mt-6 inline-flex items-center justify-center gap-2 h-11 px-6 rounded-xl bg-accent hover:bg-accent2 text-white text-sm font-semibold transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {abriendo ? (
-                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <ExternalLink className="w-4 h-4" aria-hidden="true" />
-                )}
-                {abriendo ? 'Abriendo…' : 'Abrir la caja'}
-              </button>
-            </>
-          ) : (
-            <>
-              <h2 className="font-head text-2xl font-bold text-text">La caja es de los planes Emprendedor y Universitario</h2>
-              <p className="text-muted text-sm mt-3">
-                Controla tu inventario, tus ventas y tu plata desde un solo lugar por $25.000 al mes, o $15.000 si eres estudiante (con tu correo de la universidad).
-              </p>
-              <button
-                onClick={() => navigate('/suscripcion')}
-                className="mt-6 inline-flex items-center justify-center h-11 px-6 rounded-xl bg-accent hover:bg-accent2 text-white text-sm font-semibold transition-colors"
-              >
-                Ver planes
-              </button>
-            </>
-          )}
-        </section>
+      <main className="max-w-3xl mx-auto px-4 py-8">
+        {incluida ? (
+          <GuiaCaja onAbrir={abrir} abriendo={abriendo} />
+        ) : (
+          <section className="bg-bg border border-border rounded-2xl p-8 text-center max-w-xl mx-auto">
+            <div className="w-14 h-14 bg-accent-dim rounded-2xl flex items-center justify-center mx-auto mb-5">
+              <Store className="w-7 h-7 text-accent" aria-hidden="true" />
+            </div>
+            <h2 className="font-head text-2xl font-bold text-text">La caja es de los planes Emprendedor y Universitario</h2>
+            <p className="text-muted text-sm mt-3">
+              Controla tu inventario, tus ventas y tu plata desde un solo lugar por $25.000 al mes, o $15.000 si eres estudiante (con tu correo de la universidad).
+            </p>
+            <button
+              onClick={() => navigate('/suscripcion')}
+              className="mt-6 inline-flex items-center justify-center h-11 px-6 rounded-xl bg-accent hover:bg-accent2 text-white text-sm font-semibold transition-colors"
+            >
+              Ver planes
+            </button>
+          </section>
+        )}
       </main>
     </div>
   );

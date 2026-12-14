@@ -130,6 +130,12 @@ export default function InicioCaja() {
                                         ? 'Todavía no vendes hoy. En cuanto registres la primera venta, aparece aquí.'
                                         : <>{hoy.unidades} {hoy.unidades === 1 ? 'venta' : 'ventas'} · te quedan <b className="text-text tabular-nums">{dinero(hoy.ganancia)}</b> de ganancia</>}
                                 </p>
+                                {sinVentas && (
+                                    <button type="button" onClick={() => navigate('/caja')}
+                                        className="mt-4 inline-flex items-center gap-2 bg-transparent border-none p-0 text-sm font-semibold text-accent underline cursor-pointer">
+                                        Cómo poner la caja en tu celular
+                                    </button>
+                                )}
                                 {!sinVentas && <div className="mt-6 max-w-md"><ComoPagan nequi={hoy.nequi} efectivo={hoy.efectivo} dinero={dinero} /></div>}
                             </div>
                             <div className="lg:border-l lg:border-border lg:pl-8">

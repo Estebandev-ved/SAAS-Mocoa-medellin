@@ -32,6 +32,18 @@ const PREFIJO_FACTURA = { stripe: 'STR', efipay: 'EFI', emulado: 'EMU' };
 
 const idx = (plan) => PLAN_ORDER.indexOf(plan);
 
+// ===== Plan elegido al crear la cuenta =====
+// Solo estos dos se pueden escoger en el registro. Los demás se activan pagando (Universitario pide además
+// verificar el correo de la universidad).
+const PLANES_DE_REGISTRO = ['emprendedor', 'starter'];
+
+// Días de prueba que arrancan al registrarse. Los planes con bot devuelven 0: su prueba empieza cuando conectan
+// WhatsApp (InstanceManager.markConnected). Los planes sin bot no tienen nada que conectar: empieza ya, y sin
+// esta fecha la cuenta quedaría "activa" para siempre.
+function diasDePruebaAlRegistrarse(plan) {
+    return getPlanFeatures(plan).botVentas ? 0 : getPlan(plan).trialDays;
+}
+
 // ===== Estado de la suscripción =====
 // trial      prueba gratis en curso
 // activa     ciclo pagado en curso (o cuenta sin cobro recurrente, p. ej. admin/demo)
@@ -204,6 +216,8 @@ module.exports = {
     pagosEmulados,
     modoPagos,
     calcularEstado,
+    PLANES_DE_REGISTRO,
+    diasDePruebaAlRegistrarse,
     compararPlanes,
     bloqueosDowngrade,
     planValido,

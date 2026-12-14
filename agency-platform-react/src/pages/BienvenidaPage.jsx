@@ -6,6 +6,11 @@ import api from '../services/api';
 import { Character } from '../components/Illustration';
 import { mensajeError } from '../utils/errores';
 import SelectorTipoNegocio from '../components/SelectorTipoNegocio';
+import GuiaCaja from '../components/caja/GuiaCaja';
+import Toast from '../components/Toast';
+import useAbrirCaja from '../hooks/useAbrirCaja';
+import { useAuth } from '../context/AuthContext';
+import { esPlanCaja } from '../utils/planFeatures';
 
 // Asistente de primer uso: un paso por pantalla. Cada paso guarda con los mismos endpoints que usan
 // Ajustes y Productos; si ya hay datos, el paso se marca como hecho y se puede saltar.
@@ -23,7 +28,35 @@ const PASOS = [
 
 const campo = 'w-full h-12 px-4 rounded-xl border border-border bg-bg text-text text-sm focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent';
 
+// Lo primero que ve alguien con plan de caja: dónde vende, dónde mira y cómo dejarla en el celular.
+function BienvenidaCaja({ enPrueba }) {
+  const { abrir, abriendo, error, limpiarError } = useAbrirCaja();
+  return (
+    <div className="max-w-3xl mx-auto px-4 py-8 sm:py-12">
+      {error && <Toast type="error" message={error.mensaje} onClose={limpiarError} />}
+      <div className="flex items-end gap-4 mb-8">
+        <div className="w-20 h-24 rounded-2xl bg-accent-dim flex items-end justify-center overflow-hidden shrink-0">
+          <Character name="sofia" height={92} alt="" />
+        </div>
+        <div className="min-w-0">
+          <h1 className="font-head text-2xl sm:text-3xl font-extrabold text-text leading-tight">Tu cuenta está lista</h1>
+          <p className="text-sm text-muted mt-1">
+            {enPrueba ? 'Tienes 7 días gratis desde hoy. ' : ''}Vas a usar dos pantallas con la misma cuenta.
+          </p>
+        </div>
+      </div>
+      <GuiaCaja onAbrir={abrir} abriendo={abriendo} />
+    </div>
+  );
+}
+
 export default function BienvenidaPage() {
+  const { user } = useAuth();
+  if (!esPlanCaja(user?.plan)) return <AsistenteBot />;
+  return <BienvenidaCaja enPrueba={!!user?.trial_hasta && new Date(user.trial_hasta) > new Date()} />;
+}
+
+function AsistenteBot() {
   const navigate = useNavigate();
   const [paso, setPaso] = useState(0);
   const [hechos, setHechos] = useState({});

@@ -2,6 +2,14 @@
 
 ---
 
+## Avances 2026-12-13 (registro guiado por plan, cliente de la caja)
+- [x] El registro empieza preguntando el plan (Emprendedor / Inicial); `/register?plan=emprendedor` llega ya escogido. La API solo acepta esos dos.
+- [x] **Corregido**: una cuenta de caja sin fecha de prueba quedaba activa para siempre; ahora sus 7 días corren desde el registro (bot: desde que conecta WhatsApp).
+- [x] Guía de la caja (bienvenida y "Mi caja"): caja = vender, panel = mirar, misma cuenta, cómo ponerla en el celular.
+- [x] Menú de planes con caja sin Productos ni Clientes (ese plan no dejaba crearlos; viven en la caja).
+- [ ] Publicar (API al subir `caja-emprendedor`; panel con Promote en Vercel) y probar con la cuenta real del cliente.
+- [ ] Antes de que se le venza la prueba al cliente: confirmar cómo paga (Efipay sin comprobar) o regalarle días.
+
 ## Avances 2026-12-05 (Caja y cuenta)
 - [x] Códigos de respaldo 2FA siguen sirviendo si cambia la clave; `TOTP_ENC_KEY` creada en Railway.
 - [x] `CAJA_JWT_SECRET` igualada en API y Caja (comprobada con `caja-check.js`).
@@ -22,9 +30,9 @@
 - [x] **Mismo nombre en Antigravity y en la Caja** (sin publicar todavía): con la cuenta de Antigravity la caja usa el nombre del negocio de allá (arriba, Bienvenida, Ajustes → Perfil de solo lectura) y lo guarda en el perfil para los trabajadores. 168 pruebas y build bien. Cambiar el nombre en Antigravity se ve en la caja al volver a entrar (el acceso dura 7 días).
 - [ ] Publicar ambas cosas (pide tu OK): API → rama `caja-emprendedor` (Railway) + Vercel "Promote to Production"; Caja → `main`. Después probar con una cuenta Emprendedor real que `/api/caja/analiticas` responda.
 - [x] **Segunda tanda visual** (sin publicar): menú del panel corto para planes con caja (Inicio · Mi caja · Estadísticas · Productos · Clientes · Ajustes; sin Mensajes/Marketing/Canales) y barra del celular propia; esqueletos de carga y estado vacío con Nova en Estadísticas; Mi plan (tarjeta del plan actual resaltada, textos de caja, bordes del tema); conteo y anillo animados en la portada (respetan "reducir movimiento"); revisado en modo claro y celular. **Caja** (en `main` local, sin subir): "Primeros pasos" compacto (solo el siguiente paso), stock con "quedan", "Por venta" en Hoy. 265 pruebas API, 170 de la Caja, builds bien.
-- [ ] Publicar la corrección del color de marca y esta tanda (API/panel → `caja-emprendedor` + Promote; Caja → `main`).
+- [x] Publicar la corrección del color de marca y esta tanda (API/panel → `caja-emprendedor` + Promote; Caja → `main`).
 - [x] **Pulido visual del panel para planes con caja** (sin publicar todavía): Estadísticas rediseñadas (ganancia destacada, mejor día/hora pico resaltados con frase, barra Nequi/efectivo, productos con barra); **portada propia** para Emprendedor/Universitario (`InicioCaja`: vendido hoy, anillo de meta, más vendido, últimas ventas, por acabarse; API `GET /api/caja/hoy`); **pantallas de entrada** con marco de marca (`AuthLayout`) en Iniciar sesión y Crear cuenta, y colores fijos del registro pasados al tema. Probado en computador y celular con datos de ejemplo; 265 pruebas de la API bien y build bien.
-- [x] Publicado. **Regla de marca: el panel siempre mantiene el rojo y la gama de Antigravity** (lo que se muestra en redes); el color por negocio vive solo dentro de la caja. Se quitó `ColorNegocio` del panel (pendiente publicar esa corrección).
+- [x] Publicado. **Regla de marca: el panel siempre mantiene el rojo y la gama de Antigravity** (lo que se muestra en redes); el color por negocio vive solo dentro de la caja. Se quitó `ColorNegocio` del panel (publicada).
 - [ ] Siguiente idea: logo propio del negocio.
 - [ ] Primer día fácil (cargar productos por plantilla o Excel): quedó pendiente, el usuario pidió antes el rediseño de Ajustes.
 

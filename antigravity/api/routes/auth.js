@@ -5,6 +5,7 @@ const pool = require('../../db/config');
 const { sanitizeAvatar, parseAvatar } = require('../services/avatar');
 const { validarPassword, huellaPassword } = require('../services/passwordPolicy');
 const totp = require('../services/totp');
+const { PLANES_DE_REGISTRO, diasDePruebaAlRegistrarse } = require('../services/billing');
 const { verificarAuth } = require('../middleware/auth');
 
 const router = express.Router();
@@ -153,6 +154,7 @@ router.post('/registro', [
         return true;
     }),
     body('nombre').trim().notEmpty().withMessage('El nombre es requerido'),
+    body('plan').optional({ checkFalsy: true }).isIn(PLANES_DE_REGISTRO).withMessage('Ese plan no se puede elegir al crear la cuenta'),
     body('whatsapp').optional({ checkFalsy: true }).trim().isLength({ min: 7, max: 20 }).withMessage('El número de WhatsApp debe tener entre 7 y 20 caracteres')
 ], async (req, res) => {
     const errors = validationResult(req);
@@ -173,13 +175,15 @@ router.post('/registro', [
 
         const bcrypt = require('bcryptjs');
         const passwordHash = bcrypt.hashSync(password, 12);
-        // La prueba de 7 días NO empieza al registrarse: empieza la primera vez que el negocio
-        // conecta su WhatsApp (ver InstanceManager.markConnected). Hasta entonces suscripcion_fin queda en NULL.
+        const plan = req.body.plan || 'starter';
+        // Con bot, la prueba NO empieza al registrarse sino al conectar WhatsApp (las fechas quedan en NULL).
+        // Sin bot (la caja) empieza ya. Ver billing.diasDePruebaAlRegistrarse.
+        const dias = diasDePruebaAlRegistrarse(plan);
 
         const [result] = await pool.query(
-            `INSERT INTO negocios (nombre, email_dueno, whatsapp, password, plan, suscripcion_fin, suscripcion_activa, terminos_aceptados, terminos_fecha, color_principal) 
-             VALUES (?, ?, ?, ?, 'starter', ?, true, ?, NOW(), '#00D9FF')`,
-            [nombre, email_dueno, whatsapp, passwordHash, null, terminos_aceptados || false]
+            `INSERT INTO negocios (nombre, email_dueno, whatsapp, password, plan, trial_hasta, suscripcion_fin, suscripcion_activa, terminos_aceptados, terminos_fecha, color_principal) 
+             VALUES (?, ?, ?, ?, ?, IF(? > 0, DATE_ADD(NOW(), INTERVAL ? DAY), NULL), IF(? > 0, DATE_ADD(NOW(), INTERVAL ? DAY), NULL), true, ?, NOW(), '#00D9FF')`,
+            [nombre, email_dueno, whatsapp, passwordHash, plan, dias, dias, dias, dias, terminos_aceptados || false]
         );
 
         // Avatar elegido en el registro (opcional). Se valida contra lista blanca antes de guardarlo.
@@ -194,7 +198,7 @@ router.post('/registro', [
             }
         }
 
-        const token = firmarToken({ id: result.insertId, email_dueno, plan: 'starter', nombre, password: passwordHash });
+        const token = firmarToken({ id: result.insertId, email_dueno, plan, nombre, password: passwordHash });
 
         res.status(201).json({
             token,
@@ -203,7 +207,8 @@ router.post('/registro', [
                 id: result.insertId,
                 nombre,
                 email: email_dueno,
-                plan: 'starter',
+                plan,
+                trial_hasta: dias ? new Date(Date.now() + dias * 86400000).toISOString() : null,
                 color_principal: '#00D9FF',
                 onboarding_completado: false,
                 avatar

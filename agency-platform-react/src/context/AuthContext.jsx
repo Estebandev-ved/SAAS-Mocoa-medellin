@@ -59,9 +59,9 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const register = async (name, email, password, phone, avatar, terminos) => {
+  const register = async (name, email, password, phone, avatar, terminos, plan) => {
     try {
-      const response = await authService.register(name, email, password, phone, avatar, terminos);
+      const response = await authService.register(name, email, password, phone, avatar, terminos, plan);
       if (response.token) {
         setToken(response.token);
         setUser(response.negocio);

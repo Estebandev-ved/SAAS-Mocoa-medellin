@@ -46,9 +46,9 @@ export const authService = {
         const response = await api.post('/auth/login', { email, password });
         return response.data;
     },
-    register: async (name, email, password, phone, avatar, terminos) => {
+    register: async (name, email, password, phone, avatar, terminos, plan) => {
         const response = await api.post('/auth/registro', {
-            nombre: name, email_dueno: email, password, whatsapp: phone, avatar, terminos_aceptados: !!terminos
+            nombre: name, email_dueno: email, password, whatsapp: phone, avatar, terminos_aceptados: !!terminos, plan
         });
         return response.data;
     },

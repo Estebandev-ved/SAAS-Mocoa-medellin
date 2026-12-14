@@ -95,16 +95,16 @@ export function insertarDespuesDe(grupos, grupoId, despuesDePath, item) {
 }
 
 // Planes con caja (Emprendedor y Universitario): no tienen bot, así que se les muestra solo lo que usan.
-export const BARRA_INFERIOR_CAJA = ['/dashboard', '/caja', '/analytics', '/productos'];
-const SIN_BOT = ['mensajes', 'marketing'];
+// Productos y clientes también se ocultan: los suyos viven en la caja y el plan no deja crearlos aquí.
+export const BARRA_INFERIOR_CAJA = ['/dashboard', '/caja', '/analytics', '/suscripcion'];
+const OCULTOS_CON_CAJA = ['mensajes', 'productos', 'clientes', 'marketing'];
 const RUTAS_DE_CANALES = ['/canales', '/whatsapp', '/multichannel', '/voice'];
 
 function gruposDeCaja(grupos) {
   return grupos
-    .filter((g) => !SIN_BOT.includes(g.id))
+    .filter((g) => !OCULTOS_CON_CAJA.includes(g.id))
     .map((g) => {
       if (g.id === 'ventas') return { ...g, label: 'Mi caja', icon: Store, items: [{ icon: Store, label: 'Mi caja', path: '/caja' }] };
-      if (g.id === 'productos') return { ...g, items: g.items.filter((i) => i.lock !== 'domicilios') };
       if (g.id === 'reportes') return { ...g, items: g.items.filter((i) => i.lock !== 'bot') };
       if (g.id === 'ajustes') return { ...g, items: g.items.filter((i) => !RUTAS_DE_CANALES.includes(i.path)) };
       return g;
