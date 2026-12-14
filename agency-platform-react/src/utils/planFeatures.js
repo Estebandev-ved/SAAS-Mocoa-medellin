@@ -1,7 +1,7 @@
 const planFeatures = {
   emprendedor: {
     nombre: 'Emprendedor',
-    precio: 25000,
+    precio: 30000,
     maxNumerosWhatsApp: 0,
     maxContactos: 0,
     maxAgentesIA: 0,
@@ -139,7 +139,7 @@ const planFeatures = {
 };
 
 // Universitario es la misma Caja que Emprendedor, más barata, para estudiantes con correo de la universidad.
-planFeatures.universitario = { ...planFeatures.emprendedor, nombre: 'Universitario', precio: 15000 };
+planFeatures.universitario = { ...planFeatures.emprendedor, nombre: 'Universitario', precio: 20000 };
 
 // Planes que solo venden la Caja (app aparte), sin bot de WhatsApp.
 export const PLANES_CAJA = ['universitario', 'emprendedor'];

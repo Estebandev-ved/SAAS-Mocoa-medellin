@@ -16,6 +16,7 @@ import CheckoutModal from '../components/suscripcion/CheckoutModal';
 import PagoResultado from '../components/suscripcion/PagoResultado';
 import CancelarModal from '../components/suscripcion/CancelarModal';
 import { mensajeDeError } from '../components/suscripcion/format';
+import { esPlanCaja } from '../utils/planFeatures';
 
 const ORDEN = ['universitario', 'emprendedor', 'starter', 'professional', 'enterprise'];
 
@@ -262,7 +263,8 @@ export default function SuscripcionPage() {
               onDeshacerCambio={() => accion(() => api.post('/suscripcion/downgrade/cancelar'), 'No se pudo deshacer el cambio.')}
             />
 
-            <UsoCard uso={uso} />
+            {/* Mensajes, clientes y productos del panel no existen en los planes de solo caja */}
+            {!esPlanCaja(sub.plan) && <UsoCard uso={uso} />}
 
             <section ref={planesRef} aria-labelledby="planes-titulo" className="scroll-mt-6">
               <h2 id="planes-titulo" className="font-head text-2xl font-bold text-text mb-1">Planes</h2>

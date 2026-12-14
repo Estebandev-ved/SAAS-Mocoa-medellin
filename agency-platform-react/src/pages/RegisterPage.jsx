@@ -10,6 +10,7 @@ import FeedbackMessage from '../components/FeedbackMessage';
 import AuthLayout from '../components/AuthLayout';
 import { businessService } from '../services/api';
 import { esPlanCaja } from '../utils/planFeatures';
+import { PLANES_VENTA, CONSEJOS_CAJA, NOTA_CONSEJOS, pesos } from '../utils/planesVenta';
 
 const inputCls =
     'w-full h-11 bg-bg border border-border rounded-xl pl-12 pr-4 text-sm text-text placeholder:text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-colors';
@@ -30,30 +31,9 @@ const STEPS = ['Tu plan', 'Tus datos', 'Tu negocio', 'Tu personaje'];
 // Los planes que se pueden escoger al crear la cuenta (la misma lista que valida la API).
 // Lo que se elige aquí decide qué ve la persona después: la guía de la caja o la activación del bot.
 const PLANES = [
-    {
-        id: 'emprendedor',
-        nombre: 'Emprendedor',
-        precio: '$25.000',
-        icon: Store,
-        titulo: 'Solo la caja',
-        para: 'Vendes en persona y quieres saber cuánto vendes y cuánto ganas.',
-        incluye: ['Ventas, gastos e inventario desde el celular', 'Reportes de tu negocio en este panel'],
-        prueba: '7 días gratis desde hoy',
-        boton: 'Quiero la caja',
-        nota: '¿Eres universitario? Son $15.000: verificas el correo de tu U después, en Mi plan.',
-    },
-    {
-        id: 'starter',
-        nombre: 'Inicial',
-        precio: '$89.000',
-        icon: MessageSquare,
-        titulo: 'Bot de WhatsApp',
-        para: 'Te escriben por WhatsApp y quieres que las ventas se atiendan solas.',
-        incluye: ['Un bot que responde y toma pedidos', 'Catálogo, pedidos y reportes en este panel'],
-        prueba: '7 días gratis desde que conectas WhatsApp',
-        boton: 'Quiero el bot',
-    },
-];
+    { id: 'emprendedor', icon: Store, prueba: '7 días gratis desde hoy', boton: 'Quiero la caja' },
+    { id: 'starter', icon: MessageSquare, prueba: '7 días gratis desde que conectas WhatsApp', boton: 'Quiero el bot' },
+].map((p) => ({ ...PLANES_VENTA[p.id], ...p }));
 
 // El tipo de negocio precarga el mensaje de bienvenida y un catálogo demo (POST /business/plantilla)
 const TIPOS = [
@@ -198,8 +178,8 @@ const RegisterPage = () => {
                                             </div>
                                             <p className="mt-3 text-sm text-muted">{p.para}</p>
                                             <p className="mt-3">
-                                                <span className="font-head text-3xl font-bold tabular-nums">{p.precio}</span>
-                                                <span className="text-sm text-muted"> al mes</span>
+                                                <span className="font-head text-3xl font-bold tabular-nums">{pesos(p.precio)}</span>
+                                                <span className="text-sm text-muted"> al mes{p.alDia ? `, unos ${p.alDia} al día` : ''}</span>
                                             </p>
                                             <p className="text-xs font-semibold text-accent mt-1">{p.prueba}</p>
                                             <ul className="list-none p-0 my-3 space-y-1.5 flex-1">
@@ -209,6 +189,15 @@ const RegisterPage = () => {
                                                     </li>
                                                 ))}
                                             </ul>
+                                            {p.conConsejos && (
+                                                <div className="rounded-xl bg-accent-dim p-3 mb-4">
+                                                    <p className="text-sm font-semibold">Además, tus números te dicen:</p>
+                                                    <ul className="list-none p-0 m-0 mt-2 space-y-1 text-xs">
+                                                        {CONSEJOS_CAJA.map((t) => <li key={t}>{t}</li>)}
+                                                    </ul>
+                                                    <p className="text-[11px] text-muted mt-2">{NOTA_CONSEJOS}</p>
+                                                </div>
+                                            )}
                                             {p.nota && <p className="text-xs text-muted mb-4">{p.nota}</p>}
                                             <button
                                                 type="button"
@@ -241,7 +230,7 @@ const RegisterPage = () => {
                             {elegido && (
                                 <div className="flex items-center justify-between gap-3 rounded-xl bg-accent-dim px-4 py-3">
                                     <p className="text-sm">
-                                        <span className="font-semibold">Plan {elegido.nombre}</span>, {elegido.precio} al mes
+                                        <span className="font-semibold">Plan {elegido.nombre}</span>, {pesos(elegido.precio)} al mes
                                     </p>
                                     <button type="button" onClick={() => { setError(''); setStep(1); }} className="bg-transparent border-none p-0 text-sm font-semibold text-accent underline cursor-pointer">
                                         Cambiar

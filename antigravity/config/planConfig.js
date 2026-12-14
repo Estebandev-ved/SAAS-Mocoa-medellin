@@ -46,8 +46,8 @@ const PLANS = {
         id: 'universitario',
         name: 'Universitario',
         nameEs: 'Universitario',
-        price: 15000,
-        priceUSD: 4,
+        price: 20000,
+        priceUSD: 5,
         trialDays: 7,
         requiereCorreoUniversitario: true,
         features: { ...FEATURES_SOLO_CAJA },
@@ -59,8 +59,8 @@ const PLANS = {
         id: 'emprendedor',
         name: 'Emprendedor',
         nameEs: 'Emprendedor',
-        price: 25000,
-        priceUSD: 6,
+        price: 30000,
+        priceUSD: 7,
         trialDays: 7,
         // Este plan vende solo la "caja" (app aparte), no el bot de WhatsApp.
         features: { ...FEATURES_SOLO_CAJA },
@@ -229,6 +229,8 @@ function requiereCorreoUniversitario(planId) {
 // Única fuente de verdad para esto también — si se agrega una feature nueva
 // arriba, se le pone su etiqueta acá y automáticamente aparece en las
 // comparaciones de upgrade (GET /api/business/plan) sin tocar nada más.
+// Solo se le pone etiqueta a lo que el sistema YA hace: lo que no la tiene no se anuncia en ninguna tarjeta.
+// (multiSede, integraciones, apiAccess y multiUsuario existen como banderas, pero no están construidos.)
 const FEATURE_LABELS = {
     // Features base (las tiene también Starter) — sin esto, getIncludedFeatureLabels('starter')
     // devolvía [] y la tarjeta "Inicial" de la grilla de comparación (GET /api/business/plan)
@@ -244,14 +246,10 @@ const FEATURE_LABELS = {
     personalizacionCompleta: 'Personalización completa del bot',
     multiplesMetodosPago: 'Múltiples métodos de pago',
     soportePrioritario: 'Soporte prioritario',
-    apiAccess: 'Acceso a la API',
-    multiSede: 'Multi-sede',
-    integraciones: 'Integraciones (Rappi/iFood)',
     ocrPagos: 'Verificación de pagos con OCR',
     campañasMasivas: 'Campañas masivas por WhatsApp',
     domicilios: 'Gestión de domicilios propios',
-    multiUsuario: 'Múltiples usuarios del equipo',
-    voiceBot: 'Bot de llamadas con IA (voz)',
+    voiceBot: 'Llamadas con IA (se configuran contigo)',
     telegramBot: 'Bot en Telegram',
     instagramBot: 'Bot en Instagram',
     cajaInventario: 'Caja: inventario, ventas y plata',
@@ -263,8 +261,6 @@ const LIMIT_LABELS = {
     maxMessages: 'Mensajes de IA al mes',
     maxClients: 'Clientes',
     maxProducts: 'Productos en catálogo',
-    maxUsers: 'Usuarios del equipo',
-    maxWhatsAppNumbers: 'Números de WhatsApp',
     maxCampaigns: 'Campañas masivas al mes',
     maxCalls: 'Llamadas al mes',
     maxAgents: 'Agentes de IA activos',

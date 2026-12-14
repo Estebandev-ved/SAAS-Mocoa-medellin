@@ -92,7 +92,7 @@ Reglas: el saldo nunca queda negativo salvo que el negocio lo permita; todo camb
 
 | Plan | Inventario |
 |---|---|
-| Emprendedor ($25.000) | Inventario básico y caja (lo que vende hoy) |
+| Emprendedor ($30.000) | Inventario básico y caja (lo que vende hoy) |
 | Starter | + movimientos, importar/exportar, alertas |
 | Professional | + compras/proveedores, variantes, reportes, roles, facturación con tope mensual |
 | Enterprise | + varias bodegas, API, facturación ilimitada |

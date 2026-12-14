@@ -2,6 +2,14 @@
 
 ---
 
+## Avances 2026-12-13 (2): planes más claros y consejos de la caja
+- [x] Portada, registro y Mi plan salen de `utils/planesVenta.js`: para quién es cada plan y, en la caja, lo que calculan sus propios datos (aclarando que no es un asesor ni un chat). Los botones de la portada llevan al registro con el plan escogido.
+- [x] Inicio de la caja: "Lo que dicen tus números este mes" (proyección, punto de equilibrio, productos). Pruebas de la caja de esos cálculos y de separación entre negocios: pasan.
+- [x] Quitado lo anunciado y no construido: pago anual -20%, multi-sede, Rappi/iFood, Bold/Wompi, API, usuarios del equipo, varios números de WhatsApp, análisis de sentimiento, white label.
+- [ ] La portada (`Ecosystem.jsx`) todavía anuncia sentimiento, Wompi/Bold y White Label: decidir si se quitan.
+- [x] Precios nuevos (decisión del fundador): Emprendedor **$30.000**, Universitario **$20.000**. Cambiados en el cobro, la portada, el registro, Mi plan y los documentos.
+- [ ] Publicar esta tanda: API/rama `caja-emprendedor` y Promote del panel en Vercel.
+
 ## Avances 2026-12-13 (registro guiado por plan, cliente de la caja)
 - [x] El registro empieza preguntando el plan (Emprendedor / Inicial); `/register?plan=emprendedor` llega ya escogido. La API solo acepta esos dos.
 - [x] **Corregido**: una cuenta de caja sin fecha de prueba quedaba activa para siempre; ahora sus 7 días corren desde el registro (bot: desde que conecta WhatsApp).
@@ -51,7 +59,7 @@
 1. [ ] **Caja genérica (repo `granizados-caja`)** — es lo que hoy impide ofrecerla a estudiantes que no venden bebidas. Visto al armar la demo: (a) elegir la plantilla «Café y panadería» en el arranque guiado **no reemplaza** los cócteles iniciales (Smirnoff, Piña colada…); (b) textos fijos «GRANIZADOS 20», «Sabores más pedidos», «Buscar sabor…»; (c) promos de «refrescantes» prendidas en un negocio nuevo. Hacer que la plantilla cargue sus productos y que los textos usen «productos» salvo en el negocio 1.
 2. [ ] **Desplegar y mirar el log de arranque en Railway**: deben salir `negocios.plan: agregado 'universitario'` (o `ya incluye`) y lo mismo para `'emprendedor'` — en el MySQL local **faltaba 'emprendedor' en el ENUM**, así que producción puede estar igual (ahora las dos migraciones corren en cada arranque).
 3. [ ] **SMTP en Railway** (ítem de abajo): ahora también lo necesita el código del plan Universitario. Sin SMTP, en producción el estudiante ve «No pudimos enviar el correo» y no puede verificar.
-4. [ ] **Probar el Universitario con un correo real de universidad** (uno tuyo o de un estudiante que acepte): pedir código, verificar, pagar con Efipay el plan de $15.000 y abrir la Caja.
+4. [ ] **Probar el Universitario con un correo real de universidad** (uno tuyo o de un estudiante que acepte): pedir código, verificar, pagar con Efipay el plan de $20.000 y abrir la Caja.
 5. [ ] **Aviso cuando vence la verificación universitaria** (6 meses): hoy, al renovar, el pago se bloquea con un mensaje claro, pero nadie avisa antes. Sumar una etapa a `renovacion.js` («tu verificación de estudiante vence en 7 días») con enlace a Mi plan.
 6. [ ] **Caso de éxito en `/info`**: con los números reales del negocio de granizados (ventas, merma, tiempo ahorrado) reemplazar o acompañar la tarjeta «Ejemplo».
 7. [ ] Limpieza local: borrar la cuenta de prueba `demo-universitario-…@prueba.test` (negocio id 50) del MySQL local; la base demo de la Caja quedó en `%TEMP%\caja-demo` (se puede borrar).
@@ -74,7 +82,7 @@ Ingreso extra, **todo automatizado desde el código**. Hoy solo usa la app el ne
 - [ ] **Resumen semanal por WhatsApp** al dueño de la Caja: «vendiste X, te quedan Y, ganaste Z» (es el valor central para quien lleva cuaderno).
 - [ ] **Primer día sin fricción**: importar productos desde Excel/plantilla en el onboarding y guía corta para quien viene del cuaderno; reactivación automática de quien se registra y no carga productos.
 - [x] (25 nov) **Landing para emprendedores** sin cuentas: `/info` ahora abre en el camino Caja con «Sabe cuánto vendiste y cuánto ganaste, sin cuaderno». Falta el caso de éxito con números reales (ver Prioridad de hoy, punto 6).
-- [ ] **Salir a vender (lo hace el fundador)**: 10 conversaciones de 15 min con emprendedores de universidades de Medellín; ofrecer el primer mes con **Regalar un mes** del admin; anotar objeciones (¿es el precio?). **El plan Universitario ($15.000) ya existe (25 nov)**: ofrecerlo y medir si el precio deja de ser el «no».
+- [ ] **Salir a vender (lo hace el fundador)**: 10 conversaciones de 15 min con emprendedores de universidades de Medellín; ofrecer el primer mes con **Regalar un mes** del admin; anotar objeciones (¿es el precio?). **El plan Universitario ($20.000) ya existe (25 nov)**: ofrecerlo y medir si el precio deja de ser el «no».
 - [ ] **Buscar socio** comercial (perfil y reparto por escrito; empezar con comisión por venta).
 - [x] (22 nov) Decidido: la Caja aparte (`granizados-caja`) **sigue como producto del plan Emprendedor**; no se unifica con la venta de mostrador. Pendiente: definir qué plan incluye cada una (mostrador = negocios con bot; Caja = emprendedores sin bot).
 - [ ] Etapa 2: preparar un piloto con 1 negocio de domicilios en Mocoa (cuando haya tracción en Medellín). Etapa 3 solo con las puertas del documento cumplidas.
@@ -194,7 +202,7 @@ Antes de empezar: `git pull` (otras sesiones también suben a `caja-emprendedor`
 **Contexto:** todo está publicado en `main` (Vercel despliega `main`, Root Directory `agency-platform-react`). El panel admin (`/admin`), el portal del domiciliario (`/delivery/*`), el formulario público (`/info`) y las migraciones/rol admin automáticos al arrancar ya están en producción. Las variables de Efipay ya están puestas en Railway (`EFIPAY_OFFICE_ID` = ID de **sucursal 3161**, no el de comercio 221). Falta verificar con datos reales y hacer el primer pago.
 
 ### 🧑 Lo hace el socio (la IA no tiene acceso a Vercel/Railway/Efipay)
-- [ ] **Primer pago de prueba con Efipay** (plan Emprendedor $25.000): Suscripción → pagar → al volver el plan debe quedar activo con factura `INV-EFI-…`. Si el checkout falla por oficina inválida, probar `EFIPAY_OFFICE_ID=221`. Confirmar que en el panel de Efipay está registrado el webhook `https://<API-Railway>/api/webhook/efipay` con el mismo valor de `EFIPAY_WEBHOOK_TOKEN`, y que `API_PUBLIC_URL` y `FRONTEND_URL` están puestas.
+- [ ] **Primer pago de prueba con Efipay** (plan Emprendedor $30.000): Suscripción → pagar → al volver el plan debe quedar activo con factura `INV-EFI-…`. Si el checkout falla por oficina inválida, probar `EFIPAY_OFFICE_ID=221`. Confirmar que en el panel de Efipay está registrado el webhook `https://<API-Railway>/api/webhook/efipay` con el mismo valor de `EFIPAY_WEBHOOK_TOKEN`, y que `API_PUBLIC_URL` y `FRONTEND_URL` están puestas.
 - [ ] **Entrar a `/admin`** con la cuenta de `ADMIN_EMAIL`: debe mostrar *Negocios registrados* y *Personas interesadas*. Si sale "Esta cuenta no es administradora", revisar `ADMIN_EMAIL` en Railway (mensaje exacto → a la IA).
 - [ ] **Borrar el proyecto viejo de Vercel** (el que apuntaba a `antigravity/frontend`; anotar su dominio antes). Dejar solo el de `saas-mocoa-medellin-s3mk.vercel.app`, Root Directory `agency-platform-react`, rama `main`.
 - [ ] **Logs de Railway**: confirmar `Migraciones OK` y `... ahora es admin`; luego poner `RUN_MIGRATIONS_ON_START=false` (`ADMIN_EMAIL` puede quedarse).

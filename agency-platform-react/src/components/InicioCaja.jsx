@@ -8,6 +8,7 @@ import { formatearMoneda } from '../utils/preferencias';
 import { leerHoy, textoDeError } from '../services/cajaDatos';
 import Monograma from './caja/Monograma';
 import ComoPagan from './caja/ComoPagan';
+import ConsejosCaja from './caja/ConsejosCaja';
 import { EsqueletoInicio } from './caja/Esqueletos';
 
 const METODO = { NEQUI: 'Nequi', EFECTIVO: 'Efectivo', FIADO: 'Fiado', MIXTO: 'Mixto', REGALO: 'Regalo', CONSUMO: 'Consumo', FALTANTE: 'Faltante' };
@@ -142,6 +143,8 @@ export default function InicioCaja() {
                                 <AnilloMeta total={hoy.total} meta={data.meta?.valor || 0} racha={data.meta?.racha || 0} dinero={dinero} />
                             </div>
                         </section>
+
+                        <ConsejosCaja dinero={dinero} />
 
                         <div className="grid gap-6 lg:grid-cols-3">
                             <section className="glass rounded-2xl border border-border p-5">

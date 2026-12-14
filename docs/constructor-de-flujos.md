@@ -20,7 +20,7 @@ Estado: **diseño** (18 oct 2026). Nada de esto está en producción; el prototi
 2. **Comercio integrado**: nodos `agregar_al_pedido`, `cobrar` (Nequi/Bancolombia/Efipay con verificación de comprobante), `aplicar_cupon` y `domicilio` (tarifa, domiciliario, seguimiento). ManyChat solo conecta a Shopify/Zapier.
 3. **Atención humana**: nodo `pasar_a_asesor` reutiliza la pausa del bot de `handlers/atencionHumana.js` (vuelve solo a las 12 h).
 4. **Plantillas por tipo de negocio** (`utils/capacidades.js`): un restaurante arranca con "tomar pedido + cocina", una tienda de ropa con "catálogo + tallas".
-5. **Precio**: incluido en los planes ($25.000 - $449.000), sin cobro por contacto como ManyChat.
+5. **Precio**: incluido en los planes ($30.000 - $449.000), sin cobro por contacto como ManyChat.
 
 ## 3. Modelo de datos
 

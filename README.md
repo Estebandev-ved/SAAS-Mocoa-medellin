@@ -348,7 +348,7 @@ Definidos en un solo lugar: [`antigravity/config/planConfig.js`](antigravity/con
 
 | | **Universitario** | **Emprendedor** | **Starter** | **Professional** | **Enterprise** |
 |---|---|---|---|---|---|
-| Precio | $15.000 | $25.000 | $89.000 | $189.000 | $449.000 |
+| Precio | $20.000 | $30.000 | $89.000 | $189.000 | $449.000 |
 | Números de WhatsApp | — | — | 1 | 3 | Ilimitados |
 | Clientes | — | — | 100 | 500 | Ilimitados |
 | Productos | — | — | 20 | Ilimitados | Ilimitados |

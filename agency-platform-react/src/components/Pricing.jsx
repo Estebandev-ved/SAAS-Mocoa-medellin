@@ -1,159 +1,83 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Check, X, ArrowRight, Star } from 'lucide-react';
+import React from 'react';
+import { useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { ArrowRight, Check } from 'lucide-react';
 import { Character } from './Illustration';
+import { PLANES_VENTA, CONSEJOS_CAJA, NOTA_CONSEJOS, pesos } from '../utils/planesVenta';
 
-const PricingCard = ({ tier, price, desc, features, featured, isAnnual }) => {
-  const displayPrice = isAnnual ? Math.round(price * 0.8) : price;
+// Los que se pueden empezar solo (registro). Profesional y Empresarial se activan hablando con nosotros.
+const CON_REGISTRO = ['emprendedor', 'starter'];
+const ORDEN = ['emprendedor', 'starter', 'professional', 'enterprise'];
+
+const PricingCard = ({ id }) => {
+  const navigate = useNavigate();
+  const plan = PLANES_VENTA[id];
+  const directo = CON_REGISTRO.includes(id);
+  const destacado = id === 'emprendedor';
+  const empezar = () => (directo
+    ? navigate(`/register?plan=${id}`)
+    : document.getElementById('contacto')?.scrollIntoView({ behavior: 'smooth' }));
 
   return (
-    <motion.div 
-      whileHover={{ y: -10 }}
-      className={`relative p-8 flex flex-col gap-6 ${
-        featured ? 'bg-bg3 border-2 border-accent z-10' : 'bg-bg border border-border'
-      } first:rounded-l-2xl last:rounded-r-2xl max-lg:rounded-2xl`}
+    <motion.article
+      initial={{ opacity: 0, y: 30 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true }}
+      className={`flex flex-col rounded-2xl p-6 bg-bg border ${destacado ? 'border-accent border-2' : 'border-border'}`}
+      aria-label={`Plan ${plan.nombre}`}
     >
-      {featured && (
-        <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-accent text-bg text-xs font-black px-4 py-1.5 rounded-full tracking-[0.04em] flex items-center gap-2">
-          <Star size={12} fill="currentColor" /> MÁS POPULAR
-        </div>
-      )}
-      <div className="text-xs text-muted uppercase tracking-[0.04em]">{tier}</div>
-      <div className="flex items-baseline gap-1">
-        <span className="text-2xl font-mono align-top mt-2">$</span>
-        <motion.span 
-          key={displayPrice}
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className={`text-5xl font-head font-black ${featured ? 'text-accent' : ''}`}
-        >
-          {displayPrice.toLocaleString('es-CO')}
-        </motion.span>
-        <span className="text-muted font-mono text-sm">/mes</span>
-      </div>
-      <p className="text-muted text-sm leading-relaxed">{desc}</p>
-      {isAnnual && (
-        <span className="text-xs text-accent uppercase tracking-[0.04em] font-bold">Ahorras un 20% anual</span>
-      )}
-      <div className="h-px bg-border" />
-      <ul className="flex flex-col gap-4 list-none p-0 flex-1">
-        {features.map((f, i) => (
-          <li key={i} className={`flex items-start gap-3 text-sm ${f.disabled ? 'text-muted/50' : 'text-text'}`}>
-            {f.disabled ? <X size={16} className="text-muted mt-0.5 shrink-0" /> : <Check size={16} className="text-accent mt-0.5 shrink-0" />}
-            {f.text}
-          </li>
+      <h3 className="font-head text-xl font-bold text-text">{plan.titulo}</h3>
+      <p className="text-xs font-semibold text-accent mt-1">Plan {plan.nombre}</p>
+      <p className="mt-4">
+        <span className="font-head text-4xl font-black tabular-nums text-text">{pesos(plan.precio)}</span>
+        <span className="text-muted text-sm"> /mes</span>
+      </p>
+      {plan.alDia && <p className="text-xs text-muted mt-1">Unos {plan.alDia} al día</p>}
+      <p className="text-muted text-sm mt-3">{plan.para}</p>
+      <ul className="flex flex-col gap-2.5 list-none p-0 my-5">
+        {plan.incluye.map((t) => (
+          <li key={t} className="flex items-start gap-2 text-sm text-text"><Check size={16} className="text-accent mt-0.5 shrink-0" />{t}</li>
         ))}
       </ul>
-      <motion.button
-        whileHover={{ scale: 1.02 }}
-        whileTap={{ scale: 0.98 }}
-        className={`w-full py-4 rounded-xl text-xs font-bold tracking-[0.04em] border-2 transition-all cursor-pointer ${
-          featured ? 'bg-accent text-bg border-accent' : 'bg-transparent text-text border-border hover:border-accent hover:text-accent'
+      {plan.conConsejos && (
+        <div className="rounded-xl bg-accent-dim p-4 mb-5">
+          <p className="text-sm font-semibold text-text">Tus números te dicen:</p>
+          <ul className="list-none p-0 m-0 mt-2 space-y-1.5 text-xs text-text">
+            {CONSEJOS_CAJA.map((t) => <li key={t}>{t}</li>)}
+          </ul>
+          <p className="text-[11px] text-muted mt-2">{NOTA_CONSEJOS}</p>
+        </div>
+      )}
+      {plan.nota && <p className="text-xs text-muted mb-4">{plan.nota}</p>}
+      <button
+        type="button"
+        onClick={empezar}
+        className={`mt-auto w-full h-12 rounded-xl text-sm font-bold border-2 cursor-pointer transition-colors inline-flex items-center justify-center gap-2 ${
+          directo ? 'bg-accent border-accent text-white hover:bg-accent2' : 'bg-transparent border-border text-text hover:border-accent hover:text-accent'
         }`}
-        onClick={() => document.getElementById('contacto')?.scrollIntoView({ behavior: 'smooth' })}
       >
-        OBTENER AHORA <ArrowRight size={14} className="inline ml-2" />
-      </motion.button>
-    </motion.div>
+        {directo ? 'Probar 7 días gratis' : 'Hablemos'} <ArrowRight size={14} />
+      </button>
+    </motion.article>
   );
 };
 
-const Pricing = () => {
-  const [isAnnual, setIsAnnual] = useState(false);
-
-  const plans = [
-    {
-      tier: "Emprendedor",
-      price: 25000,
-      desc: "Para llevar el inventario, las ventas y la plata de tu emprendimiento.",
-      features: [
-        { text: "Caja: inventario, ventas y plata" },
-        { text: "Acceso con tu cuenta Antigravity" },
-        { text: "¿Estudiante? $15.000 con tu correo de la universidad" },
-        { text: "Soporte por email" },
-        { text: "Bot de WhatsApp con IA", disabled: true },
-        { text: "Domicilios", disabled: true }
-      ]
-    },
-    {
-      tier: "Starter",
-      price: 89000,
-      desc: "Ideal para MVP o negocios que están empezando a automatizar.",
-      features: [
-        { text: "Bot de WhatsApp (IA Básica)" },
-        { text: "Panel de pedidos Real-time" },
-        { text: "Dashboard de ventas diario" },
-        { text: "Branding personalizado" },
-        { text: "Soporte 5 días", disabled: false },
-        { text: "Integración de pagos", disabled: true },
-        { text: "White Label completo", disabled: true }
-      ]
-    },
-    {
-      tier: "Professional",
-      price: 189000,
-      desc: "Nuestra solución estrella para negocios con alto volumen.",
-      featured: true,
-      features: [
-        { text: "IA con razonamiento avanzado" },
-        { text: "Todo de Plan Starter" },
-        { text: "Integración Pasarelas (Bold/Wompi)" },
-        { text: "Re-engagement automático" },
-        { text: "Análisis de Sentimiento" },
-        { text: "Soporte prioritario 7 días" },
-        { text: "White Label completo", disabled: false }
-      ]
-    },
-    {
-      tier: "Enterprise",
-      price: 449000,
-      desc: "Arquitectura a medida para corporativos y agencias escala.",
-      features: [
-        { text: "Todo de Plan Professional" },
-        { text: "API personalizada & Webhooks" },
-        { text: "Canal IG/FB Messenger" },
-        { text: "Múltiples unidades de negocio" },
-        { text: "Gestor de cuenta dedicado" },
-        { text: "Soporte 24/7 SLA" },
-        { text: "Infraestructura Propia" }
-      ]
-    }
-  ];
-
-  return (
-    <section id="pricing" className="py-32 px-6 bg-bg2/30 relative">
-      <div className="max-w-7xl mx-auto">
-        <div className="text-center mb-16">
-          <div className="flex justify-center mb-6">
-            <Character name="sofia" height={200} alt="Sofía, la dueña del negocio, eligiendo su plan" />
-          </div>
-          <div className="section-label">INVERSIÓN</div>
-          <h2 className="section-title">Planes que <span className="text-accent underline decoration-accent/20">Escalan</span> contigo</h2>
-          
-          <div className="flex items-center justify-center gap-4 mt-8">
-            <span className={`text-xs uppercase tracking-[0.04em] ${!isAnnual ? 'text-accent' : 'text-muted'}`}>Mensual</span>
-            <button 
-              onClick={() => setIsAnnual(!isAnnual)}
-              className="w-14 h-7 bg-bg3 border border-border rounded-full p-1 relative transition-colors"
-            >
-              <motion.div 
-                animate={{ x: isAnnual ? 28 : 0 }}
-                className="w-5 h-5 bg-accent rounded-full"
-              />
-            </button>
-            <span className={`text-xs uppercase tracking-[0.04em] ${isAnnual ? 'text-accent' : 'text-muted'}`}>Anual (-20%)</span>
-          </div>
+const Pricing = () => (
+  <section id="pricing" className="py-32 px-6 bg-bg2/30 relative">
+    <div className="max-w-7xl mx-auto">
+      <div className="text-center mb-16">
+        <div className="flex justify-center mb-6">
+          <Character name="sofia" height={200} alt="Sofía, la dueña del negocio, eligiendo su plan" />
         </div>
-
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-0 max-lg:gap-8 items-stretch">
-          {plans.map((p, i) => (
-            <PricingCard key={i} {...p} isAnnual={isAnnual} />
-          ))}
-        </div>
+        <div className="section-label">INVERSIÓN</div>
+        <h2 className="section-title">Planes que <span className="text-accent underline decoration-accent/20">Escalan</span> contigo</h2>
       </div>
-    </section>
-  );
-};
+
+      <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
+        {ORDEN.map((id) => <PricingCard key={id} id={id} />)}
+      </div>
+    </div>
+  </section>
+);
 
 export default Pricing;
-

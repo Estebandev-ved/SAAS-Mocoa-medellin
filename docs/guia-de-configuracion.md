@@ -27,7 +27,7 @@
 |---|---|---|
 | ☐ | `EFIPAY_ACCESS_TOKEN`, `EFIPAY_OFFICE_ID` (sucursal **3161**, no el 221), `EFIPAY_WEBHOOK_TOKEN` | Railway. Los de Efipay ya estaban; confirma que el log diga `Efipay aceptó el token`. |
 | ☐ | Webhook en el panel de Efipay | Registrar `https://<tu-API>/api/webhook/efipay` con el mismo `EFIPAY_WEBHOOK_TOKEN`. |
-| ☐ | **Primer pago de prueba** | Plan Emprendedor ($25.000): Mi plan → pagar → al volver el plan debe quedar activo con factura `INV-EFI-…`. |
+| ☐ | **Primer pago de prueba** | Plan Emprendedor ($30.000): Mi plan → pagar → al volver el plan debe quedar activo con factura `INV-EFI-…`. |
 
 ## 3. Avisos y correo
 

@@ -21,12 +21,13 @@ Estado: **borrador v1** (22 nov 2026). Sale de la conversación con el fundador.
 
 ### Etapa 1: Medellín · negocios sin sistema (AHORA)
 
-- **Producto:** la Caja (inventario, ventas y plata). Plan **Emprendedor, $25.000/mes**. Es un producto versátil: sirve a cualquier negocio, no solo a comida.
+- **Producto:** la Caja (inventario, ventas y plata). Plan **Emprendedor, $30.000/mes** (universitario $20.000). Es un producto versátil: sirve a cualquier negocio, no solo a comida.
 - **Quién:** negocios que hoy usan cuaderno o nada. **Primer público: emprendedores universitarios**, que venden pero no saben cuánto ganan ni cuánto stock tienen.
 - **Segunda venta (más adelante, mismo cliente):** si además venden por WhatsApp, se les ofrece el bot (Starter en adelante).
 - **Caso de éxito #0:** el negocio de granizados del fundador. Documentar con números reales (ventas, merma, tiempo ahorrado) para usarlo en la landing.
 - **Cómo se llega:** conversaciones directas de 15 minutos con emprendedores de universidades; mes de regalo con el botón **Regalar un mes** del admin; que el primer día ya registren 5 productos y 1 venta (importar Excel/plantilla).
 - **Plan Universitario creado (25 nov 2026, a pedido del fundador):** la misma Caja por **$15.000/mes** para estudiantes que verifican el correo de su universidad (vale un semestre). Emprendedor sigue en $25.000 para el resto. Medir cuántos de los primeros clientes entran por Universitario y cuántos renuevan al vencer la verificación.
+- **Precio actual (13 dic 2026, decisión del fundador):** Caja **$30.000** y Universitario **$20.000**, porque el fundador la usa en su propio negocio y le sirve. Falta comprobar que los clientes lo paguen; las cifras de las viñetas de arriba y de abajo con $25.000 o $15.000 son las anteriores.
 - **Precio (decisión anterior, 22 nov):** no bajar de $25.000 todavía. Primero **regalar el primer mes** y medir. Si en 10 conversaciones el precio es el motivo principal del «no», se crea un plan universitario ($15.000 a $19.000 o anual con descuento). Bajar el precio sin datos regala margen.
 
 ### Etapa 2: Mocoa · negocios de domicilio con bot
@@ -61,9 +62,9 @@ El fundador **tiene que buscarlo**. Perfil: persona comercial, con relaciones en
 
 | Mezcla | Cuenta | Total |
 |---|---|---|
-| Solo Caja | 40 × $25.000 | $1.000.000 |
-| Caja + bot | 20 × $25.000 + 6 × $89.000 | $1.034.000 |
-| Más bot | 8 × $25.000 + 9 × $89.000 | $1.001.000 |
+| Solo Caja | 34 × $30.000 | $1.020.000 |
+| Caja + bot | 17 × $30.000 + 6 × $89.000 | $1.044.000 |
+| Más bot | 7 × $30.000 + 9 × $89.000 | $1.011.000 |
 
 La mezcla del medio es la meta de trabajo: **unos 26 negocios pagando**, con la Caja como puerta de entrada y el bot como segunda venta.
 

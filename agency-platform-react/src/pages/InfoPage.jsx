@@ -37,7 +37,7 @@ const BENEFICIOS_CAJA = [
 const PREGUNTAS_CAJA = [
     ['¿Necesito computador?', 'No. Se instala en tu celular como una app, desde el navegador.'],
     ['¿Tengo que firmar algo o pagar un año?', 'No. Pagas mes a mes y la dejas cuando quieras.'],
-    ['¿Cómo funciona el plan Universitario?', 'Es la misma Caja por $15.000 al mes. Solo verificas que eres estudiante con el correo de tu universidad.'],
+    ['¿Cómo funciona el plan Universitario?', 'Es la misma Caja por $20.000 al mes. Solo verificas que eres estudiante con el correo de tu universidad.'],
 ];
 
 // Un día de ejemplo para la tarjeta "¿Cuánto gané hoy?".
@@ -84,7 +84,7 @@ const GUIA = {
         whatsapp: 'Por aquí te escribimos para mostrarte la Caja. Nada de spam.',
         ciudad: '¿En qué ciudad vendes?',
         tipo_negocio: 'Con esto te muestro un ejemplo con productos como los tuyos.',
-        universidad: 'Si eres estudiante, te cuento cómo pagar $15.000 en vez de $25.000.',
+        universidad: 'Si eres estudiante, te cuento cómo pagar $20.000 en vez de $30.000.',
         mensaje: '¿Qué te enreda más hoy: las cuentas, el inventario o el fiado?',
         _: '¡Hola! Soy Nova. Déjame tus datos y te muestro la Caja por WhatsApp 👇',
     },
@@ -175,12 +175,12 @@ function VistaCaja({ reducir, onQuiero }) {
                     <p className="text-xs font-semibold text-accent inline-flex items-center gap-1">
                         <GraduationCap size={14} aria-hidden="true" /> Universitario
                     </p>
-                    <p className="font-head text-2xl font-extrabold mt-1 whitespace-nowrap">$15.000<span className="text-sm font-normal text-muted"> /mes</span></p>
+                    <p className="font-head text-2xl font-extrabold mt-1 whitespace-nowrap">$20.000<span className="text-sm font-normal text-muted"> /mes</span></p>
                     <p className="text-xs text-muted mt-1">Con el correo de tu universidad</p>
                 </div>
                 <div className="bg-white border border-border rounded-2xl p-4">
                     <p className="text-xs font-semibold text-muted">Emprendedor</p>
-                    <p className="font-head text-2xl font-extrabold mt-1 whitespace-nowrap">$25.000<span className="text-sm font-normal text-muted"> /mes</span></p>
+                    <p className="font-head text-2xl font-extrabold mt-1 whitespace-nowrap">$30.000<span className="text-sm font-normal text-muted"> /mes</span></p>
                     <p className="text-xs text-muted mt-1">Para cualquier negocio</p>
                 </div>
             </div>
@@ -272,7 +272,7 @@ function VistaBot({ reducir, activo, setActivo, onQuiero }) {
                 </AnimatePresence>
             </div>
 
-            {/* $25.000 es la Caja; el bot arranca en el plan Inicial. */}
+            {/* $30.000 es la Caja; el bot arranca en el plan Inicial. */}
             <p className="mt-4 flex items-center gap-2 text-sm text-muted">
                 <Wallet size={18} className="text-accent shrink-0" /> Bot desde $89.000 al mes · Sin contratos largos · Pruébalo gratis
             </p>

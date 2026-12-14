@@ -1,5 +1,6 @@
 import { Check, GraduationCap, Star } from 'lucide-react';
 import { formatLimite, formatPrice } from './format';
+import { PLANES_VENTA, CONSEJOS_CAJA, NOTA_CONSEJOS } from '../../utils/planesVenta';
 
 // relacion: 'actual' | 'sube' | 'baja' | 'elegir' (prueba, vencida o sin activar: cualquier plan se paga completo)
 const TEXTO_BOTON = {
@@ -10,11 +11,14 @@ const TEXTO_BOTON = {
 
 export default function PlanCard({ plan, relacion, onSelect, bloqueado }) {
   const actual = relacion === 'actual';
+  const venta = PLANES_VENTA[plan.id];
+  // La caja se explica con su propia lista: la de la API solo trae "Caja" y "Soporte por email"
+  const conCaja = !!venta?.conConsejos;
   const primario = !actual && (relacion === 'sube' || relacion === 'elegir') && plan.popular;
 
   return (
     <article
-      className={`relative bg-white rounded-2xl p-6 flex flex-col border ${
+      className={`relative bg-bg rounded-2xl p-6 flex flex-col border ${
         actual ? 'border-accent border-2 shadow-[0_0_0_4px_var(--accent-dim)]' : plan.popular ? 'border-muted/40' : 'border-border'
       }`}
       aria-label={`Plan ${plan.nombre}`}
@@ -35,31 +39,45 @@ export default function PlanCard({ plan, relacion, onSelect, bloqueado }) {
         <span className="font-head text-3xl font-bold text-text">{formatPrice(plan.precio)}</span>
         <span className="text-muted text-sm"> /mes</span>
       </p>
+      {venta?.alDia && <p className="text-xs text-muted mt-1">Unos {venta.alDia} al día</p>}
+      {venta && <p className="mt-2 text-sm text-muted">{venta.para}</p>}
 
-      <ul className="mt-5 space-y-2 text-sm text-text">
-        {plan.limites.map((l) => (
-          <li key={l.key} className="flex justify-between gap-3">
-            <span className="text-muted">{l.label}</span>
-            <span className="font-semibold text-right">{formatLimite(l.valor)}</span>
-          </li>
-        ))}
-      </ul>
+      {!conCaja && (
+        <ul className="mt-5 space-y-2 text-sm text-text">
+          {plan.limites.map((l) => (
+            <li key={l.key} className="flex justify-between gap-3">
+              <span className="text-muted">{l.label}</span>
+              <span className="font-semibold text-right">{formatLimite(l.valor)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <div className="my-5 border-t border-border" />
 
-      {plan.incluye_todo_de && (
+      {!conCaja && plan.incluye_todo_de && (
         <p className="text-xs font-semibold tracking-[0.04em] text-muted uppercase mb-3">
           Todo lo de {plan.incluye_todo_de}, más:
         </p>
       )}
       <ul className="space-y-2 flex-1">
-        {plan.caracteristicas.map((c) => (
+        {(conCaja ? venta.incluye : plan.caracteristicas).map((c) => (
           <li key={c} className="flex items-start gap-2 text-sm text-text">
             <Check size={16} className="text-success mt-0.5 shrink-0" aria-hidden="true" />
             <span>{c}</span>
           </li>
         ))}
       </ul>
+
+      {conCaja && (
+        <div className="rounded-xl bg-accent-dim p-3 mt-4">
+          <p className="text-sm font-semibold text-text">Tus números te dicen:</p>
+          <ul className="mt-2 space-y-1 text-xs text-text">
+            {CONSEJOS_CAJA.map((t) => <li key={t}>{t}</li>)}
+          </ul>
+          <p className="text-[11px] text-muted mt-2">{NOTA_CONSEJOS}</p>
+        </div>
+      )}
 
       <div className="mt-6">
         {actual ? (
@@ -73,7 +91,7 @@ export default function PlanCard({ plan, relacion, onSelect, bloqueado }) {
             className={`w-full h-11 rounded-xl text-sm font-semibold transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
               primario
                 ? 'bg-accent hover:bg-accent2 text-white'
-                : 'bg-white hover:bg-bg2 text-text border border-muted/40'
+                : 'bg-bg hover:bg-bg2 text-text border border-muted/40'
             }`}
           >
             {TEXTO_BOTON[relacion](plan.nombre)}
