@@ -344,6 +344,7 @@
 .plan-bar-fill.starter { background: #9CA3AF; }
 .plan-bar-fill.professional { background: var(--accent-primary); }
 .plan-bar-fill.enterprise { background: #FFB840; }
+.plan-bar-fill.universitario, .plan-bar-fill.emprendedor { background: var(--color-primary); }
 
 .plan-bar-value {
   width: 40px;

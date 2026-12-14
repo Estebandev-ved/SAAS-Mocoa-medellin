@@ -11,6 +11,8 @@
 - [ ] Publicar: rama `caja-emprendedor` + Promote en Vercel.
 - [ ] Decir en los términos que el administrador puede ver los totales de ventas de cada negocio.
 
+- [x] (14 dic, tarde) Admin → Resumen suma las ventas de caja de todos los negocios (hasta 1 año); las etiquetas y barras por plan ya incluyen los planes de caja.
+
 ## Avances 2026-12-13 (2): planes más claros y consejos de la caja
 - [x] Portada, registro y Mi plan salen de `utils/planesVenta.js`: para quién es cada plan y, en la caja, lo que calculan sus propios datos (aclarando que no es un asesor ni un chat). Los botones de la portada llevan al registro con el plan escogido.
 - [x] Inicio de la caja: "Lo que dicen tus números este mes" (proyección, punto de equilibrio, productos). Pruebas de la caja de esos cálculos y de separación entre negocios: pasan.

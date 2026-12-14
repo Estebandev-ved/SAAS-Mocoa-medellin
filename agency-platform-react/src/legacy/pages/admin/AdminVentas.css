@@ -11,3 +11,4 @@
 .ventas-tabla small { display: block; color: var(--color-text-muted); }
 .ventas-aviso { color: var(--color-text-secondary); margin: 12px 0; }
 .ventas-dos { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin-top: 16px; }
+.ventas-resumen { margin-bottom: 24px; }

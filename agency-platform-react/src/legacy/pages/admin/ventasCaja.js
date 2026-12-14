@@ -4,6 +4,7 @@ export const PERIODOS = [
   { dias: 7, texto: '7 días' },
   { dias: 30, texto: '30 días' },
   { dias: 90, texto: '90 días' },
+  { dias: 365, texto: '1 año' },   // la caja no deja pedir más
 ];
 
 export const pesos = (v) => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(v || 0);

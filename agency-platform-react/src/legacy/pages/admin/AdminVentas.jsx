@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { apiService } from '../../services/api';
 import SelectorPeriodo from './SelectorPeriodo';
-import { pesos, diaCorto, rango } from './ventasCaja';
+import TotalesCaja from './TotalesCaja';
+import useVentasCaja from './useVentasCaja';
+import { pesos, diaCorto } from './ventasCaja';
 import './AdminNegocio.css';
 import './AdminVentas.css';
 
@@ -10,21 +11,8 @@ import './AdminVentas.css';
 export default function AdminVentas() {
   const navigate = useNavigate();
   const [dias, setDias] = useState(30);
-  const [datos, setDatos] = useState(null);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let vigente = true;
-    setDatos(null);
-    setError('');
-    apiService.get(`/api/admin/ventas-caja?${rango(dias)}`)
-      .then((r) => { if (vigente) setDatos(r); })
-      .catch((e) => { if (vigente) setError(e?.response?.data?.error || 'No se pudieron leer las ventas'); });
-    return () => { vigente = false; };
-  }, [dias]);
-
+  const { datos, error } = useVentasCaja(dias);
   const filas = datos?.negocios || [];
-  const conVentas = filas.filter((n) => n.ventas > 0).length;
 
   return (
     <div className="admin-negocio">
@@ -38,11 +26,7 @@ export default function AdminVentas() {
       {!error && !datos && <p className="ventas-aviso">Leyendo la caja…</p>}
       {datos && (
         <>
-          <div className="stats-cards">
-            <div className="stat-mini"><span className="stat-value">{pesos(datos.total.ventas)}</span><span className="stat-label">Vendido</span></div>
-            <div className="stat-mini"><span className="stat-value">{datos.total.unidades}</span><span className="stat-label">Unidades</span></div>
-            <div className="stat-mini"><span className="stat-value">{conVentas} de {filas.length}</span><span className="stat-label">Negocios con ventas</span></div>
-          </div>
+          <TotalesCaja datos={datos} />
           {filas.length === 0 ? (
             <p className="ventas-aviso">Todavía no hay negocios con plan de caja.</p>
           ) : (

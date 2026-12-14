@@ -2,7 +2,10 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiService } from '../../services/api';
 import Toast from '../../components/Toast';
+import VentasCajaResumen from './VentasCajaResumen';
 import './AdminResumen.css';
+
+const NOMBRE_PLAN = { universitario: 'Universitario', emprendedor: 'Emprendedor', starter: 'Starter', professional: 'Pro', enterprise: 'Enterprise' };
 
 export default function AdminResumen() {
   const navigate = useNavigate();
@@ -74,6 +77,8 @@ export default function AdminResumen() {
         <h1>Resumen Global</h1>
         <p>Estado del sistema Antigravity</p>
       </div>
+
+      <VentasCajaResumen />
 
       <div className="kpi-grid">
         <div className="kpi-card large" onClick={() => navigate('/admin/negocios')} style={{ cursor: 'pointer' }}>
@@ -183,7 +188,7 @@ export default function AdminResumen() {
                   </td>
                   <td>
                     <span className={`plan-badge ${negocio.plan}`}>
-                      {negocio.plan === 'professional' ? 'Pro' : negocio.plan === 'enterprise' ? 'Enterprise' : 'Starter'}
+                      {NOMBRE_PLAN[negocio.plan] || negocio.plan}
                     </span>
                   </td>
                   <td>
@@ -212,36 +217,18 @@ export default function AdminResumen() {
         <div className="stat-card">
           <h3>Negocios por Plan</h3>
           <div className="plan-distribution">
-            <div className="plan-bar">
-              <div className="plan-bar-label">Starter</div>
-              <div className="plan-bar-track">
-                <div 
-                  className="plan-bar-fill starter" 
-                  style={{ width: `${(stats?.negocios_por_plan?.starter || 0) / Math.max(stats?.negocios_activos || 1, 1) * 100}%` }}
-                ></div>
+            {Object.entries(NOMBRE_PLAN).map(([id, nombre]) => (
+              <div key={id} className="plan-bar">
+                <div className="plan-bar-label">{nombre}</div>
+                <div className="plan-bar-track">
+                  <div
+                    className={`plan-bar-fill ${id}`}
+                    style={{ width: `${(stats?.negocios_por_plan?.[id] || 0) / Math.max(stats?.total_negocios || 1, 1) * 100}%` }}
+                  ></div>
+                </div>
+                <div className="plan-bar-value">{stats?.negocios_por_plan?.[id] || 0}</div>
               </div>
-              <div className="plan-bar-value">{stats?.negocios_por_plan?.starter || 0}</div>
-            </div>
-            <div className="plan-bar">
-              <div className="plan-bar-label">Pro</div>
-              <div className="plan-bar-track">
-                <div 
-                  className="plan-bar-fill professional" 
-                  style={{ width: `${(stats?.negocios_por_plan?.professional || 0) / Math.max(stats?.negocios_activos || 1, 1) * 100}%` }}
-                ></div>
-              </div>
-              <div className="plan-bar-value">{stats?.negocios_por_plan?.professional || 0}</div>
-            </div>
-            <div className="plan-bar">
-              <div className="plan-bar-label">Enterprise</div>
-              <div className="plan-bar-track">
-                <div 
-                  className="plan-bar-fill enterprise" 
-                  style={{ width: `${(stats?.negocios_por_plan?.enterprise || 0) / Math.max(stats?.negocios_activos || 1, 1) * 100}%` }}
-                ></div>
-              </div>
-              <div className="plan-bar-value">{stats?.negocios_por_plan?.enterprise || 0}</div>
-            </div>
+            ))}
           </div>
         </div>
 

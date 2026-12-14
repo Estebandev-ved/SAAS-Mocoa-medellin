@@ -136,7 +136,11 @@ router.get('/ventas-caja', async (req, res) => {
             })));
         }
         negocios.sort((a, b) => b.ventas - a.ventas);
-        const total = negocios.reduce((s, n) => ({ ventas: s.ventas + n.ventas, unidades: s.unidades + n.unidades }), { ventas: 0, unidades: 0 });
+        const total = negocios.reduce((s, n) => ({
+            ventas: s.ventas + n.ventas,
+            unidades: s.unidades + n.unidades,
+            ganancia: s.ganancia + (n.ganancia || 0),
+        }), { ventas: 0, unidades: 0, ganancia: 0 });
         res.json({ negocios, total });
     } catch (error) {
         console.error('[Admin] Error ventas de caja:', error);
