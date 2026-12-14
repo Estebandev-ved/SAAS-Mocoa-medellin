@@ -1,0 +1,13 @@
+.ventas-periodos { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.ventas-periodos button { min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--color-border); background: transparent; color: var(--color-text); }
+.ventas-periodos button.on { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); font-weight: 600; }
+.ventas-tabla { overflow-x: auto; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface-raised); }
+.ventas-tabla table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ventas-tabla th, .ventas-tabla td { padding: 12px; text-align: left; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
+.ventas-tabla th { color: var(--color-text-secondary); font-weight: 600; }
+.ventas-tabla td.num, .ventas-tabla th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.ventas-tabla tr.fila { cursor: pointer; }
+.ventas-tabla tr.fila:hover { background: var(--color-gray-100); }
+.ventas-tabla small { display: block; color: var(--color-text-muted); }
+.ventas-aviso { color: var(--color-text-secondary); margin: 12px 0; }
+.ventas-dos { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin-top: 16px; }

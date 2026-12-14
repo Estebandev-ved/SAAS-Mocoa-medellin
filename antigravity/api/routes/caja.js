@@ -70,6 +70,17 @@ function duracion(texto) {
     return /^[1-9]\d{0,2}[hd]$/.test(limpio) ? limpio : EXPIRA_EN;
 }
 
+// Qué negocio de la caja corresponde a una cuenta. `permitido` es falso si caería en el reservado sin estar enlazada.
+function negocioEnCaja(id, email, env) {
+    const enlaces = parsearEnlaces(env.CAJA_ENLACES);
+    const correo = String(email || '').trim().toLowerCase();
+    const enlazado = enlaces.porEmail.get(correo) ?? enlaces.porId.get(id);
+    const negocioCaja = enlazado ?? id;
+    const crudo = String(env.CAJA_NEGOCIO_RESERVADO ?? '').trim();
+    const reservado = /^\d+$/.test(crudo) ? Number(crudo) : NEGOCIO_RESERVADO_POR_DEFECTO;   // 0 lo apaga
+    return { negocioCaja, enlazado, reservado, permitido: enlazado !== undefined || negocioCaja !== reservado };
+}
+
 // Para saber si la API y la caja usan la misma clave sin mostrarla: largo y 8 letras de su resumen SHA-256.
 // `node caja-check.js` calcula la misma huella con la clave de la caja.
 function huellaDeClave(secreto) {
@@ -117,13 +128,8 @@ async function prepararAcceso(req, { pool, env, ahora }) {
 
     const { estado, vigente_hasta } = estadoParaCaja(rows[0], ahora());
 
-    const enlaces = parsearEnlaces(env.CAJA_ENLACES);
-    const correo = String(req.negocio.email || '').trim().toLowerCase();
-    const enlazado = enlaces.porEmail.get(correo) ?? enlaces.porId.get(id);
-    const negocioCaja = enlazado ?? id;
-    const crudo = String(env.CAJA_NEGOCIO_RESERVADO ?? '').trim();
-    const reservado = /^\d+$/.test(crudo) ? Number(crudo) : NEGOCIO_RESERVADO_POR_DEFECTO;   // 0 lo apaga
-    if (enlazado === undefined && negocioCaja === reservado) {
+    const { negocioCaja, enlazado, reservado, permitido } = negocioEnCaja(id, req.negocio.email, env);
+    if (!permitido) {
         console.error(`[Caja] La cuenta ${id} coincide con el negocio reservado ${reservado} de la caja y no está enlazada: no se emite token`);
         return { fallo: { status: 403, body: {
             error: 'Esta cuenta todavía no se puede conectar a la caja. Escríbenos y la activamos.',
@@ -261,6 +267,43 @@ function crearHoyHandler(opciones = {}) {
     }, opciones);
 }
 
+// Para el administrador de la plataforma (ver api/routes/admin.js): ¿esta cuenta usa la caja?
+function usaCaja(negocio, env = process.env) {
+    return hasFeature(negocio.plan, 'cajaInventario') || negocioEnCaja(negocio.id, negocio.email_dueno, env).enlazado !== undefined;
+}
+
+// El reporte de caja de UN negocio para el administrador. El token va siempre como "vencido": la caja solo
+// deja leer con él. Se devuelven totales, días y productos; nada de clientes ni fiados.
+async function leerVentasDeCaja(negocio, query, { env = process.env, ahora = () => new Date(), pedir = fetch } = {}) {
+    if (!env.CAJA_JWT_SECRET || !env.CAJA_URL) throw new Error('La caja no está configurada en este servidor');
+    const { negocioCaja, permitido } = negocioEnCaja(negocio.id, negocio.email_dueno, env);
+    if (!permitido) throw new Error('Esta cuenta no está conectada a la caja');
+
+    const token = jwt.sign(
+        { negocio_id: negocioCaja, nombre: negocio.nombre, plan: negocio.plan, estado: 'vencido', vigente_hasta: null },
+        env.CAJA_JWT_SECRET, { algorithm: 'HS256', issuer: ISSUER, audience: AUDIENCE, expiresIn: '5m' });
+    const { desde, hasta } = rangoDe(query || {}, ahora());
+    const r = await pedir(`${env.CAJA_URL.replace(/\/+$/, '')}/api/reportes?desde=${desde}&hasta=${hasta}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+        signal: AbortSignal.timeout(15000),
+    });
+    if (!r.ok) throw new Error(`La caja respondió ${r.status}`);
+    const reporte = await r.json();
+
+    const porDia = (reporte.porDia || []).filter((d) => d.unidades > 0 || d.total > 0)
+        .map((d) => ({ dia: d.dia, unidades: d.unidades, total: d.total }))
+        .sort((a, b) => b.dia.localeCompare(a.dia));
+    const t = reporte.totales || {};
+    return {
+        desde, hasta,
+        totales: { ventas: t.ventas || 0, unidades: t.unidades || 0, gastos: t.gastos || 0, ganancia: t.ganancia || 0 },
+        porDia,
+        porProducto: (reporte.porSabor || []).map((p) => ({ nombre: p.sabor, unidades: p.unidades, ventas: p.ingresos }))
+            .sort((a, b) => b.unidades - a.unidades).slice(0, 10),
+        ultimaVenta: porDia[0]?.dia || null,
+    };
+}
+
 router.post('/token', verificarAuth, injectTenantId, crearTokenHandler());
 router.get('/analiticas', verificarAuth, injectTenantId, crearAnaliticasHandler());
 router.get('/hoy', verificarAuth, injectTenantId, crearHoyHandler());
@@ -274,3 +317,5 @@ module.exports.rangoDe = rangoDe;
 module.exports.estadoParaCaja = estadoParaCaja;
 module.exports.parsearEnlaces = parsearEnlaces;
 module.exports.huellaDeClave = huellaDeClave;
+module.exports.usaCaja = usaCaja;
+module.exports.leerVentasDeCaja = leerVentasDeCaja;

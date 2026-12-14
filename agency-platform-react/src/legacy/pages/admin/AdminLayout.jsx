@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { LogoMark } from '../../../components/Logo';
@@ -8,6 +8,7 @@ const navItems = [
   { path: '/admin/resumen', icon: 'home', label: 'Resumen' },
   { path: '/admin/inteligencia', icon: 'trend', label: 'Inteligencia' },
   { path: '/admin/negocios', icon: 'business', label: 'Negocios' },
+  { path: '/admin/ventas', icon: 'card', label: 'Ventas de caja' },
   { path: '/admin/whatsapps', icon: 'whatsapp', label: 'WhatsApps' },
   { path: '/admin/prospectos', icon: 'whatsapp', label: 'Prospectos' },
   { path: '/admin/suscripciones', icon: 'card', label: 'Suscripciones' },
@@ -34,6 +35,12 @@ export default function AdminLayout() {
   const navigate = useNavigate();
   const [sidebarExpanded] = useState(true);
   const [menuAbierto, setMenuAbierto] = useState(false); // solo celular: el menú es un cajón
+
+  // Marca las pantallas de admin para que sigan el tema claro u oscuro (ver legacy.css).
+  useEffect(() => {
+    document.documentElement.classList.add('admin-scope');
+    return () => document.documentElement.classList.remove('admin-scope');
+  }, []);
 
   const handleLogout = async () => {
     await logout();

@@ -16,7 +16,7 @@
 .prosp-tools > input { flex: 1; min-width: 220px; min-height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--color-text); }
 .prosp-tpl { border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; background: var(--surface); }
 .prosp-tpl summary { cursor: pointer; font-weight: 600; }
-.prosp-tpl textarea { width: 100%; box-sizing: border-box; margin: 12px 0 4px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; background: var(--color-white); }
+.prosp-tpl textarea { width: 100%; box-sizing: border-box; margin: 12px 0 4px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; background: var(--color-surface-raised); }
 .prosp-error { padding: 12px; border-radius: 8px; background: var(--color-primary-soft); color: var(--color-primary-deep); }
 .prosp-list { display: grid; gap: 12px; }
 .prosp-empty { padding: 32px; text-align: center; color: var(--text-muted); border: 1px dashed var(--border); border-radius: 12px; }
@@ -28,9 +28,9 @@
 .prosp-seg { font-size: 12px; font-weight: 600; color: var(--text-muted); }
 .prosp-seg.late { color: var(--color-primary-strong); }
 .prosp-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.prosp-actions select { min-height: 40px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--color-white); }
+.prosp-actions select { min-height: 40px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--color-surface-raised); }
 .prosp-modal { position: fixed; inset: 0; z-index: 50; background: var(--overlay); display: grid; place-items: center; padding: 16px; }
-.prosp-modal form { width: min(480px, 100%); max-height: 90vh; overflow: auto; display: grid; gap: 12px; padding: 24px; border-radius: 16px; background: var(--color-white); color: var(--color-text); }
+.prosp-modal form { width: min(480px, 100%); max-height: 90vh; overflow: auto; display: grid; gap: 12px; padding: 24px; border-radius: 16px; background: var(--color-surface-raised); color: var(--color-text); }
 .prosp-modal h2 { margin: 0; font-family: var(--font-heading); }
 .prosp-modal label { display: grid; gap: 4px; font-size: 14px; font-weight: 600; }
 .prosp-modal input, .prosp-modal select, .prosp-modal textarea { min-height: 40px; padding: 8px 10px; border: 1px solid var(--color-border-strong); border-radius: 8px; font: inherit; font-weight: 400; }

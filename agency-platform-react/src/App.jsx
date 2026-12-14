@@ -67,6 +67,7 @@ const AdminResumen = L(() => import('./legacy/pages/admin/AdminResumen'));
 const AdminInteligencia = L(() => import('./legacy/pages/admin/AdminInteligencia'));
 const AdminNegocios = L(() => import('./legacy/pages/admin/AdminNegocios'));
 const AdminNegocioDetalle = L(() => import('./legacy/pages/admin/AdminNegocio'));
+const AdminVentas = L(() => import('./legacy/pages/admin/AdminVentas'));
 const AdminWhatsApps = L(() => import('./legacy/pages/admin/AdminWhatsApps'));
 const AdminSuscripciones = L(() => import('./legacy/pages/admin/AdminSuscripciones'));
 const AdminLogs = L(() => import('./legacy/pages/admin/AdminLogs'));
@@ -128,6 +129,7 @@ function App() {
                 <Route path="inteligencia" element={<AdminInteligencia />} />
                 <Route path="negocios" element={<AdminNegocios />} />
                 <Route path="negocios/:id" element={<AdminNegocioDetalle />} />
+                <Route path="ventas" element={<AdminVentas />} />
                 <Route path="whatsapps" element={<AdminWhatsApps />} />
                 <Route path="suscripciones" element={<AdminSuscripciones />} />
                 <Route path="prospectos" element={<AdminProspectos />} />

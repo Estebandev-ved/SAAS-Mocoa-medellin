@@ -7,6 +7,8 @@ router.use(verificarAuth);
 
 // POST /api/backup/create - Crear backup manual
 router.post('/create', async (req, res) => {
+    // Copia la base completa (todos los negocios): solo el administrador.
+    if (req.negocio?.rol !== 'admin') return res.status(403).json({ error: 'Solo el administrador puede hacer copias de seguridad' });
     try {
         const result = await createBackup();
         res.json({ success: true, mensaje: 'Backup creado', archivo: result.file, size: result.size });

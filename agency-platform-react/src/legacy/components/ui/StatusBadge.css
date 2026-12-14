@@ -37,22 +37,22 @@
 
 /* Cada estado: fondo en su tono más claro, texto en su tono más oscuro (AA) */
 .status-success {
-  background: color-mix(in srgb, var(--color-success) 12%, white);
+  background: color-mix(in srgb, var(--color-success) 12%, var(--color-background));
   color: var(--color-success);
 }
 
 .status-warning {
-  background: color-mix(in srgb, var(--color-warning) 18%, white);
+  background: color-mix(in srgb, var(--color-warning) 18%, var(--color-background));
   color: color-mix(in srgb, var(--color-warning) 40%, black);
 }
 
 .status-error {
-  background: color-mix(in srgb, var(--color-error) 12%, white);
+  background: color-mix(in srgb, var(--color-error) 12%, var(--color-background));
   color: color-mix(in srgb, var(--color-error) 75%, black);
 }
 
 .status-info {
-  background: color-mix(in srgb, var(--color-info) 12%, white);
+  background: color-mix(in srgb, var(--color-info) 12%, var(--color-background));
   color: color-mix(in srgb, var(--color-info) 80%, black);
 }
 

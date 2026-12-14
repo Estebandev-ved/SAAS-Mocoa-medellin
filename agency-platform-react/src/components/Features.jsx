@@ -37,37 +37,37 @@ const Features = () => {
       icon: MessageSquare,
       title: "Bot de WhatsApp con IA",
       desc: "Responde automáticamente a clientes, detecta pedidos, gestiona el flujo de pago y confirma entregas. Disponible 24/7, nunca se cansa.",
-      tags: ["Baileys", "OpenAI GPT", "Multi-idioma"]
+      tags: ["WhatsApp", "Pedidos", "24/7"]
     },
     {
       icon: Package,
       title: "Gestión de Pedidos",
-      desc: "Panel web con todos los pedidos en tiempo real. Filtra, busca, exporta a CSV y marca entregas con un clic.",
-      tags: ["MySQL", "Node.js", "Tiempo Real"]
+      desc: "Panel web con todos los pedidos en tiempo real. Filtra, busca y marca entregas con un clic.",
+      tags: ["Pedidos", "Clientes", "Tiempo real"]
     },
     {
       icon: Bell,
-      title: "Notificaciones Automáticas",
-      desc: "Correos y alertas instantáneas al dueño del negocio cada vez que llega un pedido nuevo o se completa un pago.",
-      tags: ["SMTP", "WebSockets"]
+      title: "Avisos de Pedidos",
+      desc: "El panel te avisa cuando llega un pedido nuevo, sin estar mirando el chat.",
+      tags: ["Avisos", "Panel"]
     },
     {
       icon: BarChart3,
       title: "Análisis en Tiempo Real",
       desc: "Dashboard con ventas por día, mes y producto. Gráficas interactivas para tomar decisiones rápidas.",
-      tags: ["Charts.js", "Analytics", "Exportar CSV"]
+      tags: ["Ventas", "Productos", "Gráficas"]
     },
     {
       icon: Palette,
-      title: "100% Personalizable",
-      desc: "Tu logo, tus colores, tu nombre de marca. El cliente verá una solución construida específicamente para él.",
-      tags: ["White-label", "Branding"]
+      title: "Con tu Nombre",
+      desc: "El bot habla a nombre de tu negocio, con el tono que elijas, y la caja lleva tu color.",
+      tags: ["Nombre", "Tono", "Color"]
     },
     {
       icon: ShieldCheck,
-      title: "Seguro & Escalable",
-      desc: "Infraestructura en Python + Node.js + MySQL con autenticación JWT, backups automáticos y arquitectura preparada para crecer.",
-      tags: ["Python", "JWT", "MySQL"]
+      title: "Tus Datos son Tuyos",
+      desc: "Cada negocio ve solo su información, las contraseñas se guardan cifradas y puedes activar verificación en dos pasos.",
+      tags: ["Privacidad", "Dos pasos"]
     }
   ];
 

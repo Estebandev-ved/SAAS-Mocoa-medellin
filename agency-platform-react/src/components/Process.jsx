@@ -24,7 +24,7 @@ const methodology = [
   {
     num: "03",
     title: "Integración y Pruebas",
-    desc: "Conectamos con tus sistemas de pago, inventario y herramientas existentes."
+    desc: "Conectamos tu WhatsApp y probamos que el bot responda bien."
   },
   {
     num: "04",
@@ -49,19 +49,19 @@ const steps = [
   {
     time: "24h",
     title: "Integración Técnica",
-    desc: "Conectamos tu CRM, pasarelas de pago y bases de datos al ecosistema.",
+    desc: "Conectamos tu WhatsApp y cargamos tus productos y medios de pago.",
     icon: Zap
   },
   {
     time: "36h",
     title: "Entrenamiento & QA",
-    desc: "Sometemos al bot a pruebas de estrés y refinamos su capacidad de respuesta.",
+    desc: "Probamos el bot con pedidos de ejemplo y ajustamos sus respuestas.",
     icon: CheckCircle2
   },
   {
     time: "48h",
     title: "Lanzamiento (Live)",
-    desc: "El sistema entra en producción. Tu negocio ahora escala sin límites.",
+    desc: "El bot empieza a atender a tus clientes.",
     icon: Rocket
   }
 ];

@@ -65,15 +65,10 @@ async function createBackup() {
 }
 
 async function exportCSV(table, negocioId) {
-    let query = `SELECT * FROM ${table}`;
-    const params = [];
+    // Sin negocio no se exporta nada: cada tabla de aquí guarda datos de todos los negocios.
+    if (!negocioId) throw new Error('exportCSV necesita el negocio');
 
-    if (negocioId && ['clientes', 'pedidos', 'conversaciones', 'mensajes'].includes(table)) {
-        query += ' WHERE negocio_id = ?';
-        params.push(negocioId);
-    }
-
-    const [rows] = await db.execute(query, params);
+    const [rows] = await db.execute(`SELECT * FROM ${table} WHERE negocio_id = ?`, [negocioId]);
     if (rows.length === 0) return '';
 
     const headers = Object.keys(rows[0]);

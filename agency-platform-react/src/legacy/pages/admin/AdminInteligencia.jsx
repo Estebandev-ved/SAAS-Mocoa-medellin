@@ -122,7 +122,7 @@ export default function AdminInteligencia() {
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.08)" />
               <XAxis dataKey="label" stroke="#8A8A8A" fontSize={12} />
               <YAxis stroke="#8A8A8A" fontSize={12} />
-              <Tooltip contentStyle={{ background: '#FFFFFF', border: '1px solid #E4E4E4', borderRadius: 8, color: '#1A1A1A' }} labelStyle={{ color: '#1A1A1A' }} itemStyle={{ color: '#1A1A1A' }} />
+              <Tooltip contentStyle={{ background: 'var(--color-surface-raised)', border: '1px solid var(--color-border)', borderRadius: 8, color: 'var(--color-text)' }} labelStyle={{ color: 'var(--color-text)' }} itemStyle={{ color: 'var(--color-text)' }} />
               <Legend />
               <Line type="monotone" dataKey="mensajes" name="Mensajes" stroke="#00FFD1" strokeWidth={2} dot={false} />
               <Line type="monotone" dataKey="pedidos" name="Pedidos" stroke="#FFB840" strokeWidth={2} dot={false} />
@@ -219,7 +219,7 @@ export default function AdminInteligencia() {
               <BarChart data={altas}>
                 <XAxis dataKey="label" stroke="#8A8A8A" fontSize={12} />
                 <YAxis stroke="#8A8A8A" fontSize={12} allowDecimals={false} />
-                <Tooltip contentStyle={{ background: '#FFFFFF', border: '1px solid #E4E4E4', borderRadius: 8, color: '#1A1A1A' }} labelStyle={{ color: '#1A1A1A' }} itemStyle={{ color: '#1A1A1A' }} />
+                <Tooltip contentStyle={{ background: 'var(--color-surface-raised)', border: '1px solid var(--color-border)', borderRadius: 8, color: 'var(--color-text)' }} labelStyle={{ color: 'var(--color-text)' }} itemStyle={{ color: 'var(--color-text)' }} />
                 <Bar dataKey="altas" name="Altas" fill="#00FFD1" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -265,7 +265,7 @@ export default function AdminInteligencia() {
               <BarChart data={tokens}>
                 <XAxis dataKey="label" stroke="#8A8A8A" fontSize={12} />
                 <YAxis stroke="#8A8A8A" fontSize={12} />
-                <Tooltip contentStyle={{ background: '#FFFFFF', border: '1px solid #E4E4E4', borderRadius: 8, color: '#1A1A1A' }} labelStyle={{ color: '#1A1A1A' }} itemStyle={{ color: '#1A1A1A' }} />
+                <Tooltip contentStyle={{ background: 'var(--color-surface-raised)', border: '1px solid var(--color-border)', borderRadius: 8, color: 'var(--color-text)' }} labelStyle={{ color: 'var(--color-text)' }} itemStyle={{ color: 'var(--color-text)' }} />
                 <Bar dataKey="tokens" name="Tokens" fill="#A855F7" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>

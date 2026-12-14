@@ -4,6 +4,7 @@ import { apiService } from '../../services/api';
 import Toast from '../../components/Toast';
 import Modal from '../../components/ui/Modal';
 import Button from '../../components/ui/Button';
+import VentasCajaNegocio from './VentasCajaNegocio';
 import './AdminNegocio.css';
 
 export default function AdminNegocio() {
@@ -199,17 +200,33 @@ export default function AdminNegocio() {
         </div>
         <div className="stat-mini">
           <span className="stat-value">{negocio.total_pedidos || 0}</span>
-          <span className="stat-label">Pedidos</span>
+          <span className="stat-label">Pedidos del bot</span>
         </div>
         <div className="stat-mini">
           <span className="stat-value">{formatCurrency(negocio.total_ventas)}</span>
-          <span className="stat-label">Ventas Totales</span>
+          <span className="stat-label">Ventas del bot</span>
         </div>
         <div className="stat-mini">
           <span className="stat-value">{negocio.total_interacciones_ia || 0}</span>
           <span className="stat-label">Interacciones IA</span>
         </div>
       </div>
+
+      <VentasCajaNegocio negocioId={id} />
+
+      {negocio.pedidos_recientes?.length > 0 && (
+        <div className="info-card">
+          <h3>Últimos pedidos del bot</h3>
+          <div className="info-list">
+            {negocio.pedidos_recientes.map((p) => (
+              <div key={p.id} className="info-item">
+                <span className="info-label">{p.numero_pedido} · {formatDate(p.created_at)} · {p.estado}</span>
+                <span className="info-value">{formatCurrency(p.total)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {negocio.conversaciones_recientes?.length > 0 && (
         <div className="info-card">
@@ -233,12 +250,6 @@ export default function AdminNegocio() {
       )}
 
       <div className="negocio-actions">
-        <Button variant="secondary" onClick={() => navigate(`/admin/negocios/${id}/conversaciones`)}>
-          Ver conversaciones
-        </Button>
-        <Button variant="secondary" onClick={() => navigate(`/admin/negocios/${id}/pedidos`)}>
-          Ver pedidos
-        </Button>
         <Button variant="primary" onClick={() => setShowRegalo(true)}>
           Regalar un mes
         </Button>

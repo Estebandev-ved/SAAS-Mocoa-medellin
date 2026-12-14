@@ -182,7 +182,7 @@ const ROISimulator = () => {
           className="mt-16 text-center"
         >
           <p className="text-muted text-sm uppercase tracking-[0.04em] bg-bg2 d-inline-block px-8 py-3 rounded-full border border-border italic mb-8">
-            * Cifras estimadas basadas en costos operativos estándar de comercio electrónico en LATAM.
+            * Es un cálculo de ejemplo: supone que atender un pedido a mano cuesta $3.500 y 10 minutos, y el plan Profesional. No es una promesa de resultados.
           </p>
           <motion.button 
             whileHover={{ scale: 1.05 }}

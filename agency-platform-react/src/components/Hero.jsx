@@ -23,7 +23,7 @@ const Hero = () => {
   const { branding } = useBranding();
   
   const stats = [
-    { target: 300, suffix: '%', label: 'Más ventas' },
+    { target: 7, suffix: ' días', label: 'Gratis para probar' },
     { target: 24, suffix: '/7', label: 'Disponible', isFixed: true },
     { target: 48, suffix: 'hrs', label: 'Para estrenar' }
   ];

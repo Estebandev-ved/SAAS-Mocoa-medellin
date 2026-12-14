@@ -2,13 +2,22 @@
 
 ---
 
+## Avances 2026-12-14: admin legible, ventas de caja y portada sin promesas falsas
+- [x] Admin: sigue el tema oscuro (antes las letras salían claras sobre fondo blanco). Los planes de caja ya salen en las listas (un Emprendedor se veía como «Starter») y se quitaron dos botones que no llevaban a nada.
+- [x] Admin → «Ventas de caja»: vendido, unidades, ganancia y última venta por negocio; detalle por día y producto. Lectura con token de solo mirar, sin clientes ni fiados.
+- [x] Seguridad: exportar productos ya no entrega los de todos los negocios; la copia de la base completa es solo para el admin.
+- [x] Portada: quitado lo que no existe (WhatsApp «oficial», audios, White Label, Wompi/Bold, sentimiento, 300 % más ventas, copias automáticas).
+- [ ] **Ver en pantalla** el admin y la portada (la vista previa no se pudo abrir). Pruebas 274/274 y el panel compila.
+- [ ] Publicar: rama `caja-emprendedor` + Promote en Vercel.
+- [ ] Decir en los términos que el administrador puede ver los totales de ventas de cada negocio.
+
 ## Avances 2026-12-13 (2): planes más claros y consejos de la caja
 - [x] Portada, registro y Mi plan salen de `utils/planesVenta.js`: para quién es cada plan y, en la caja, lo que calculan sus propios datos (aclarando que no es un asesor ni un chat). Los botones de la portada llevan al registro con el plan escogido.
 - [x] Inicio de la caja: "Lo que dicen tus números este mes" (proyección, punto de equilibrio, productos). Pruebas de la caja de esos cálculos y de separación entre negocios: pasan.
 - [x] Quitado lo anunciado y no construido: pago anual -20%, multi-sede, Rappi/iFood, Bold/Wompi, API, usuarios del equipo, varios números de WhatsApp, análisis de sentimiento, white label.
 - [ ] La portada (`Ecosystem.jsx`) todavía anuncia sentimiento, Wompi/Bold y White Label: decidir si se quitan.
 - [x] Precios nuevos (decisión del fundador): Emprendedor **$30.000**, Universitario **$20.000**. Cambiados en el cobro, la portada, el registro, Mi plan y los documentos.
-- [ ] Publicar esta tanda: API/rama `caja-emprendedor` y Promote del panel en Vercel.
+- [x] Publicada: API en Railway y panel promovido en Vercel (comprobado en https://saas-mocoa-medellin-s3mk.vercel.app: $30.000 y $20.000).
 
 ## Avances 2026-12-13 (registro guiado por plan, cliente de la caja)
 - [x] El registro empieza preguntando el plan (Emprendedor / Inicial); `/register?plan=emprendedor` llega ya escogido. La API solo acepta esos dos.

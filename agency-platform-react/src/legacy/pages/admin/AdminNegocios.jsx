@@ -140,6 +140,8 @@ export default function AdminNegocios() {
           }}
         >
           <option value="">Todos los planes</option>
+          <option value="universitario">Universitario (caja)</option>
+          <option value="emprendedor">Emprendedor (caja)</option>
           <option value="starter">Starter</option>
           <option value="professional">Pro</option>
           <option value="enterprise">Enterprise</option>
@@ -178,8 +180,8 @@ export default function AdminNegocios() {
               <th>Email</th>
               <th>Plan</th>
               <th>Estado WA</th>
-              <th>Pedidos</th>
-              <th>Ventas</th>
+              <th>Pedidos del bot</th>
+              <th>Ventas del bot</th>
               <th>Tipo</th>
               <th>Acciones</th>
             </tr>
@@ -213,6 +215,8 @@ export default function AdminNegocios() {
                       onClick={(e) => e.stopPropagation()}
                       onChange={(e) => cambiarPlan(negocio.id, e.target.value)}
                     >
+                      <option value="universitario">Universitario (caja)</option>
+                      <option value="emprendedor">Emprendedor (caja)</option>
                       <option value="starter">Starter</option>
                       <option value="professional">Pro</option>
                       <option value="enterprise">Enterprise</option>

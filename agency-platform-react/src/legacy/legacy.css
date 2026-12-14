@@ -143,6 +143,29 @@
 }
 
 
+/* Tema oscuro del admin: sin esto, el sitio pone letras claras (tema oscuro) sobre el fondo blanco del admin
+   y no se lee. El portal del domiciliario sigue claro. */
+:root[data-theme='dark'].legacy-scope.admin-scope {
+  color-scheme: dark;
+  --color-background: #0F0F10;
+  --color-surface: #161618;
+  --color-surface-raised: #1B1B1D;
+  --color-surface-inverse: #000000;
+  --color-border: #2A2A2D;
+  --color-border-strong: #45454A;
+  --color-text: #F2F2F2;
+  --color-text-secondary: #C6C6C6;
+  --color-text-muted: #A0A0A0;
+  --color-accent: #FF6B66;
+  --color-primary-soft: rgba(229, 57, 53, 0.18);
+  --color-gray-50: #222225;
+  --color-gray-100: #26262A;
+}
+:root[data-theme='dark'].admin-scope .prosp-chips button.on,
+:root[data-theme='dark'].admin-scope .prosp-error { color: #FF8A80; }
+/* Los campos usan el color de texto de ESTA pantalla (el portal es claro aunque el sitio esté oscuro). */
+:root[data-theme='dark'].legacy-scope :is(input, textarea, select) { color: var(--color-text); }
+
 .legacy-root {
   min-height: 100vh;
   font-family: var(--font-body);

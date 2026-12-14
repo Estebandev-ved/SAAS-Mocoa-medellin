@@ -30,9 +30,9 @@ const MODULES = [
     title: 'Flujos de Conversación con IA',
     desc: 'Nuestra capa de comunicación utiliza modelos de lenguaje avanzados para gestionar diálogos naturales y efectivos.',
     features: [
-      { icon: Smartphone, title: 'WhatsApp Business API', desc: 'Integración oficial para máxima estabilidad y seguridad.' },
-      { icon: MessageSquare, title: 'Procesamiento de Voz', desc: 'Transcripción y respuesta a audios en tiempo real.' },
-      { icon: Globe, title: 'Multi-idioma Nativo', desc: 'Detección automática de idioma y respuesta localizada.' }
+      { icon: Smartphone, title: 'Tu WhatsApp de siempre', desc: 'Lo conectas escaneando un código QR desde el panel.' },
+      { icon: MessageSquare, title: 'Toma Pedidos', desc: 'Entiende lo que escribe el cliente y arma el pedido.' },
+      { icon: Globe, title: 'Atención 24/7', desc: 'Responde aunque sea de noche o estés ocupado.' }
     ]
   },
   {
@@ -45,7 +45,7 @@ const MODULES = [
     features: [
       { icon: Layers, title: 'Gestor de Pedidos', desc: 'Panel centralizado para control total de ventas.' },
       { icon: Zap, title: 'Inventario en Vivo', desc: 'Sincronización instantánea entre el bot y tu stock.' },
-      { icon: Truck, title: 'Ruta de Entregas', desc: 'Cálculo inteligente para despachos y tiempos de espera.' }
+      { icon: Truck, title: 'Domicilios', desc: 'Tarifa según la distancia y seguimiento en el mapa.' }
     ]
   },
   {
@@ -56,9 +56,9 @@ const MODULES = [
     title: 'Análisis de Datos y Predicción',
     desc: 'Convertimos cada interacción en datos accionables para el crecimiento de tu negocio.',
     features: [
-      { icon: BarChart3, title: 'Reportes Mensuales', desc: 'Análisis profundo de rendimiento y tendencias.' },
-      { icon: Search, title: 'Análisis de Sentimiento', desc: 'Entiende cómo se sienten tus clientes en cada chat.' },
-      { icon: Target, title: 'KPIs Predictivos', desc: 'Visualiza proyecciones de ventas basadas en histórico.' }
+      { icon: BarChart3, title: 'Reportes de Ventas', desc: 'Cuánto vendiste por día, por mes y por producto.' },
+      { icon: Search, title: 'Lo que Más se Vende', desc: 'Qué productos salen más y en qué días y horas.' },
+      { icon: Target, title: 'Proyección del Mes', desc: 'En la caja: con cuánto vas a cerrar si sigues así.' }
     ]
   },
   {
@@ -71,20 +71,20 @@ const MODULES = [
     features: [
       { icon: Users, title: 'Campañas Masivas', desc: 'Envío segmentado de promociones y novedades.' },
       { icon: Target, title: 'Re-engagement', desc: 'Bots que reactivan clientes inactivos automáticamente.' },
-      { icon: Zap, title: 'Venta Cruzada', desc: 'Sugerencias inteligentes basadas en el carrito.' }
+      { icon: Zap, title: 'Cupones', desc: 'Códigos de descuento para que tus clientes vuelvan.' }
     ]
   },
   {
     id: 'int',
-    label: 'Integración',
+    label: 'Conexión',
     color: '#FFB300',
     icon: Zap,
-    title: 'Ecosistema Conectado',
-    desc: 'Nos conectamos con las herramientas que ya usas para un flujo de trabajo sin fricciones.',
+    title: 'Todo en la Misma Cuenta',
+    desc: 'Lo que vendes en persona y por WhatsApp se mira en un solo panel.',
     features: [
-      { icon: CreditCard, title: 'Pasarelas de Pago', desc: 'Integración directa con Wompi, Bold, Stripe y más.' },
-      { icon: Database, title: 'Webhooks & APIs', desc: 'Conexión con tu CRM, ERP o base de datos propia.' },
-      { icon: Bell, title: 'Notificaciones Push', desc: 'Alertas en tiempo real vía Slack, Discord o Email.' }
+      { icon: CreditCard, title: 'Nequi y Transferencia', desc: 'El bot pide el comprobante y el pago queda registrado en el pedido.' },
+      { icon: Database, title: 'La Caja', desc: 'Vende desde el celular y mira tus números en el panel.' },
+      { icon: Bell, title: 'Avisos', desc: 'Te avisa en el panel cuando llega un pedido nuevo.' }
     ]
   },
   {
@@ -95,9 +95,9 @@ const MODULES = [
     title: 'Identidad de Marca Única',
     desc: 'Adaptamos cada detalle para que la solución sea una extensión natural de tu empresa.',
     features: [
-      { icon: Globe, title: 'White Label', desc: 'Sin logos de terceros, tu marca es la protagonista.' },
+      { icon: Globe, title: 'Tu Marca en la Caja', desc: 'La caja lleva el nombre y el color de tu negocio.' },
       { icon: Cpu, title: 'Personalidad Propia', desc: 'Tono de voz y estilo de respuesta a la medida.' },
-      { icon: Monitor, title: 'Landing Page', desc: 'Sitio web optimizado incluido para cada cliente.' }
+      { icon: Monitor, title: 'Tu Personaje', desc: 'Eliges quién te acompaña en el panel.' }
     ]
   }
 ];

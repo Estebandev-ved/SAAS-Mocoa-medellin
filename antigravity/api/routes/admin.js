@@ -5,6 +5,7 @@ const { verificarAuth } = require('../middleware/auth');
 const { verificarAdmin } = require('../middleware/admin');
 const { asegurarTablaProspectos } = require('../../db/prospectosTabla');
 const regaloPlan = require('../services/regaloPlan');
+const { usaCaja, leerVentasDeCaja } = require('./caja');
 
 const INSTANCE_MANAGER_URL = process.env.INSTANCE_MANAGER_URL || 'http://localhost:3001';
 
@@ -114,6 +115,47 @@ router.get('/negocios', async (req, res) => {
     }
 });
 
+const COLS_CAJA = 'id, nombre, email_dueno, plan';
+
+// Ventas de caja de todos los negocios que la usan (de a pocos, para no saturar la caja).
+router.get('/ventas-caja', async (req, res) => {
+    try {
+        const [filas] = await db.execute(`SELECT ${COLS_CAJA} FROM negocios ORDER BY created_at DESC`);
+        const conCaja = filas.filter((n) => usaCaja(n));
+        const negocios = [];
+        for (let i = 0; i < conCaja.length; i += 5) {
+            negocios.push(...await Promise.all(conCaja.slice(i, i + 5).map(async (n) => {
+                const base = { id: n.id, nombre: n.nombre, email: n.email_dueno, plan: n.plan };
+                try {
+                    const v = await leerVentasDeCaja(n, req.query);
+                    return { ...base, ...v.totales, ultimaVenta: v.ultimaVenta };
+                } catch (error) {
+                    console.error(`[Admin] Caja del negocio ${n.id}:`, error.message);
+                    return { ...base, ventas: 0, unidades: 0, error: 'No se pudo leer su caja' };
+                }
+            })));
+        }
+        negocios.sort((a, b) => b.ventas - a.ventas);
+        const total = negocios.reduce((s, n) => ({ ventas: s.ventas + n.ventas, unidades: s.unidades + n.unidades }), { ventas: 0, unidades: 0 });
+        res.json({ negocios, total });
+    } catch (error) {
+        console.error('[Admin] Error ventas de caja:', error);
+        res.status(500).json({ error: 'Error al obtener las ventas de la caja' });
+    }
+});
+
+router.get('/negocios/:id/ventas-caja', async (req, res) => {
+    try {
+        const [filas] = await db.execute(`SELECT ${COLS_CAJA} FROM negocios WHERE id = ?`, [req.params.id]);
+        if (!filas[0]) return res.status(404).json({ error: 'Negocio no encontrado' });
+        if (!usaCaja(filas[0])) return res.json({ usaCaja: false });
+        res.json({ usaCaja: true, ...await leerVentasDeCaja(filas[0], req.query) });
+    } catch (error) {
+        console.error('[Admin] Error ventas de caja:', error.message);
+        res.status(502).json({ error: 'No pudimos leer la caja de este negocio' });
+    }
+});
+
 router.get('/negocios/:id', async (req, res) => {
     try {
         const { id } = req.params;
@@ -136,10 +178,15 @@ router.get('/negocios/:id', async (req, res) => {
         delete negocio[0].password;
         delete negocio[0].password_temp;
 
+        const [pedidos] = await db.execute(
+            `SELECT id, numero_pedido, total, estado, created_at FROM pedidos WHERE negocio_id = ? ORDER BY created_at DESC LIMIT 10`,
+            [negocio[0].id]
+        );
+
         res.json({
             ...negocio[0],
             conversaciones_recientes: [],
-            pedidos_recientes: []
+            pedidos_recientes: pedidos
         });
     } catch (error) {
         console.error('[Admin] Error negocio:', error);
