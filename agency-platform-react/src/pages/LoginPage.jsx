@@ -3,7 +3,7 @@ import { AVISO_SESION_VENCIDA } from '../services/sesionVencida';
 import { limpiarCodigoApp, formatearCodigoRespaldo } from '../services/codigo2fa';
 import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Lock, Mail, ArrowRight, Loader2, AlertCircle, ShieldCheck } from 'lucide-react';
 import AuthLayout from '../components/AuthLayout';
 
@@ -22,6 +22,13 @@ const LoginPage = () => {
 
     const { login, login2fa } = useAuth();
     const navigate = useNavigate();
+    const location = useLocation();
+    // A dónde iba antes de que le pidieran iniciar sesión (p. ej. el pago al que lo mandó la caja).
+    // Solo rutas internas de la propia app: nada de `//otro-sitio` ni enlaces completos.
+    const destino = (() => {
+        const from = location.state?.from;
+        return typeof from === 'string' && /^\/(?![/\\])/.test(from) && !from.startsWith('/login') ? from : '/dashboard';
+    })();
 
     // Vuelve al correo y la contraseña (o cambia de tipo de código) sin arrastrar lo escrito.
     const volver = () => { setToken2fa(null); setCodigo(''); setPassword(''); setError(''); setUsarRespaldo(false); };
@@ -46,7 +53,7 @@ const LoginPage = () => {
                 navigate('/admin');
                 return;
             }
-            navigate('/dashboard');
+            navigate(destino, { replace: true });
         } else {
             setError(result.error);
             if (result.expirado) { setToken2fa(null); setCodigo(''); setPassword(''); setUsarRespaldo(false); }

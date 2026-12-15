@@ -22,7 +22,7 @@ function Escena({ children, sello = false }) {
 }
 
 // fase: 'verificando' | 'exito' | 'pendiente' | 'cancelado'
-export default function PagoResultado({ fase, planNombre, hasta, revisando, onRevisar, onElegirPlan, onClose }) {
+export default function PagoResultado({ fase, planNombre, hasta, conCaja = false, onAbrirCaja, abriendoCaja = false, revisando, onRevisar, onElegirPlan, onClose }) {
   const { user } = useAuth();
 
   const titulos = {
@@ -55,11 +55,23 @@ export default function PagoResultado({ fase, planNombre, hasta, revisando, onRe
             </Escena>
             <p className="font-head text-2xl font-bold text-text mt-6">¡Listo, ya eres {planNombre}!</p>
             <p className="text-sm text-muted mt-1 max-w-sm mx-auto">
-              Tu plan está activo{hasta ? <> hasta el <strong className="text-text">{formatDate(hasta)}</strong></> : ''}. Tu bot ya puede
-              seguir vendiendo con todo lo nuevo.
+              Tu plan está activo{hasta ? <> hasta el <strong className="text-text">{formatDate(hasta)}</strong></> : ''}.{' '}
+              {conCaja
+                ? 'Tu caja ya puede registrar ventas otra vez: ábrela y sigue donde la dejaste.'
+                : 'Tu bot ya puede seguir vendiendo con todo lo nuevo.'}
             </p>
-            <div className="mt-6 flex justify-center">
-              <button type="button" onClick={onClose} data-autofocus className={BTN_PRIMARIO}>Entendido</button>
+            <div className="mt-6 flex justify-center gap-3 flex-wrap">
+              {conCaja ? (
+                <>
+                  <button type="button" onClick={onClose} className={BTN_SECUNDARIO}>Entendido</button>
+                  <button type="button" onClick={onAbrirCaja} disabled={abriendoCaja} data-autofocus className={BTN_PRIMARIO}>
+                    {abriendoCaja && <Loader2 size={16} className="animate-spin" />}
+                    Abrir mi caja
+                  </button>
+                </>
+              ) : (
+                <button type="button" onClick={onClose} data-autofocus className={BTN_PRIMARIO}>Entendido</button>
+              )}
             </div>
           </>
         )}

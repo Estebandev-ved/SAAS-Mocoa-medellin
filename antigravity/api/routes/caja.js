@@ -81,6 +81,12 @@ function negocioEnCaja(id, email, env) {
     return { negocioCaja, enlazado, reservado, permitido: enlazado !== undefined || negocioCaja !== reservado };
 }
 
+// Pantalla de pago del panel. `pagar=1` abre directo el cobro del plan que ya tiene la cuenta (ver SuscripcionPage).
+function urlRenovar(env) {
+    const base = String(env.FRONTEND_URL || 'http://localhost:5173').trim().replace(/\/+$/, '');
+    return `${base}/suscripcion?pagar=1&desde=caja`;
+}
+
 // Para saber si la API y la caja usan la misma clave sin mostrarla: largo y 8 letras de su resumen SHA-256.
 // `node caja-check.js` calcula la misma huella con la clave de la caja.
 function huellaDeClave(secreto) {
@@ -138,8 +144,10 @@ async function prepararAcceso(req, { pool, env, ahora }) {
     }
     if (enlazado !== undefined) console.log(`[Caja] Cuenta ${id} enlazada al negocio ${negocioCaja} de la caja`);
 
+    // `renovar`: a dónde manda la caja a quien se le acabó la prueba (o el mes). Va dentro del token firmado para que
+    // la caja no necesite saber la dirección del panel ni pueda mandar a otro sitio.
     const token = jwt.sign(
-        { negocio_id: negocioCaja, nombre, plan, estado, vigente_hasta },
+        { negocio_id: negocioCaja, nombre, plan, estado, vigente_hasta, renovar: urlRenovar(env) },
         secreto,
         { algorithm: 'HS256', issuer: ISSUER, audience: AUDIENCE, expiresIn: duracion(env.CAJA_TOKEN_EXPIRA) }
     );
@@ -317,5 +325,6 @@ module.exports.rangoDe = rangoDe;
 module.exports.estadoParaCaja = estadoParaCaja;
 module.exports.parsearEnlaces = parsearEnlaces;
 module.exports.huellaDeClave = huellaDeClave;
+module.exports.urlRenovar = urlRenovar;
 module.exports.usaCaja = usaCaja;
 module.exports.leerVentasDeCaja = leerVentasDeCaja;

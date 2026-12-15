@@ -17,6 +17,7 @@ import PagoResultado from '../components/suscripcion/PagoResultado';
 import CancelarModal from '../components/suscripcion/CancelarModal';
 import { mensajeDeError } from '../components/suscripcion/format';
 import { esPlanCaja } from '../utils/planFeatures';
+import useAbrirCaja from '../hooks/useAbrirCaja';
 
 const ORDEN = ['universitario', 'emprendedor', 'starter', 'professional', 'enterprise'];
 
@@ -35,6 +36,7 @@ export default function SuscripcionPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { updateUser } = useAuth();
+  const { abrir: abrirCaja, abriendo: abriendoCaja } = useAbrirCaja();
 
   const [sub, setSub] = useState(null);
   const [uso, setUso] = useState(null);
@@ -92,6 +94,23 @@ export default function SuscripcionPage() {
 
   useEffect(() => { cargar(); }, [cargar]);
 
+  // Llega desde la caja (/suscripcion?pagar=1&desde=caja) porque se le acabó la prueba: en vez de dejarlo buscando
+  // dónde pagar, se abre ya el cobro de SU plan. `desde=caja` se guarda aparte porque los parámetros se limpian.
+  const [desdeCaja] = useState(() => params.get('desde') === 'caja');
+  const pagoDirecto = useRef(false);
+  useEffect(() => {
+    if (pagoDirecto.current || params.get('pagar') !== '1' || !sub || !planes.length) return;
+    pagoDirecto.current = true;
+    setParams({}, { replace: true });
+    if (['trial', 'vencida', 'inactiva'].includes(sub.estado) && planes.some((p) => p.id === sub.plan)) {
+      abrirCambio(sub.plan);
+    } else {
+      setToast({ type: 'success', message: 'Tu plan ya está activo. Abre tu caja y sigue vendiendo.' });
+    }
+    // abrirCambio se redefine en cada render; aquí solo importa que corra una vez, cuando ya hay datos.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params, sub, planes]);
+
   // Regreso desde la pasarela (Efipay/Stripe). El plan lo activa el webhook, que puede tardar unos
   // segundos (o no llegar en desarrollo local): con Efipay se le pregunta además el estado
   // directo, y se vuelve a consultar hasta ver la suscripción activa. El resultado se cuenta con
@@ -119,7 +138,7 @@ export default function SuscripcionPage() {
         const s = await cargar();
         if (s?.estado === 'activa') {
           updateUser({ plan: s.plan });
-          setPago({ fase: 'exito', planNombre: s.plan_nombre, hasta: s.acceso_hasta || s.proximo_pago });
+          setPago({ fase: 'exito', planNombre: s.plan_nombre, hasta: s.acceso_hasta || s.proximo_pago, conCaja: esPlanCaja(s.plan) });
           return;
         }
         await new Promise((r) => setTimeout(r, 2000));
@@ -136,7 +155,7 @@ export default function SuscripcionPage() {
       const s = await cargar();
       if (s?.estado === 'activa') {
         updateUser({ plan: s.plan });
-        setPago({ fase: 'exito', planNombre: s.plan_nombre, hasta: s.acceso_hasta || s.proximo_pago });
+        setPago({ fase: 'exito', planNombre: s.plan_nombre, hasta: s.acceso_hasta || s.proximo_pago, conCaja: esPlanCaja(s.plan) });
       } else {
         setToast({ type: 'error', message: 'Todavía no llega la confirmación. Sigue en camino; puedes revisar de nuevo en un momento.' });
       }
@@ -236,6 +255,13 @@ export default function SuscripcionPage() {
           </div>
         </header>
 
+        {desdeCaja && sub && sub.estado !== 'activa' && (
+          <div className="mb-6 rounded-2xl bg-accent-dim border border-border p-4 text-sm text-text" role="status">
+            <strong>Vienes de tu caja.</strong> Paga tu plan aquí y, cuando termines, ábrela de nuevo con el botón que te
+            aparece al confirmar el pago. Tus ventas y tus números siguen ahí, no se pierde nada.
+          </div>
+        )}
+
         <TipNova id="suscripcion" className="mb-6">Acá ves cuánto llevas de tu ciclo, cambias de plan cuando quieras (subir es inmediato, bajar se programa para el fin del ciclo) y revisas tus facturas.</TipNova>
 
         {errorCarga || !sub ? (
@@ -333,6 +359,9 @@ export default function SuscripcionPage() {
           fase={pago.fase}
           planNombre={pago.planNombre}
           hasta={pago.hasta}
+          conCaja={pago.conCaja}
+          onAbrirCaja={abrirCaja}
+          abriendoCaja={abriendoCaja}
           revisando={revisando}
           onRevisar={revisarPago}
           onElegirPlan={() => { setPago(null); irAPlanes(); }}

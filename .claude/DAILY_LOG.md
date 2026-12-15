@@ -2,13 +2,25 @@
 
 ---
 
+## Avances 2026-12-15: se acaba la prueba → la caja avisa y lleva a pagar al panel (sin publicar)
+- [x] **Cómo se paga**: la pasarela ya era Efipay (pago único de 1 mes, en el panel → Suscripción). No se duplicó en la caja: la caja avisa y manda al panel; al pagar se vuelve a abrir la caja desde ahí.
+- [x] **API** (`api/routes/caja.js`): el token de la caja trae `renovar` = `FRONTEND_URL/suscripcion?pagar=1&desde=caja`. 2 pruebas nuevas (276 en total).
+- [x] **Caja, servidor** (`NegocioFiltro`, repo `granizados-caja`): además del estado, mira `vigente_hasta`. **Hueco cerrado**: el token dura 7 días y decía «trial» fijo, así que quien entraba el día 6 seguía usando la caja gratis hasta el día 13. El 402 ahora trae `codigo: SUSCRIPCION_VENCIDA`. 3 pruebas nuevas (9/9 en `AccesoAntigravityTest`).
+- [x] **Caja, pantalla**: `suscripcion.ts` + `AvisoSuscripcion.tsx`. A 3 días o menos del fin de la prueba sale una franja «Te quedan N días de prueba · Elegir mi plan»; vencida, una tarjeta «Se acabó tu prueba gratis» (datos a salvo, solo se puede mirar) con «Pagar mi plan» (abre el panel en otra pestaña) y «Ya pagué, entrar de nuevo» (cierra sesión para traer un token nuevo). 21 pruebas nuevas (235 en total), tipos limpios.
+- [x] **Panel**: `/suscripcion?pagar=1` abre directo el cobro del plan de la cuenta (`SuscripcionPage`); si no tenía sesión, `AppShell` + `LoginPage` la devuelven ahí después de entrar (solo rutas internas); al confirmar el pago de un plan de caja sale «Abrir mi caja» (`PagoResultado`). `vite build` bien.
+- [x] **Probado en local (API + panel + MySQL, cuenta de prueba ya borrada)**: sin sesión, `/suscripcion?pagar=1&desde=caja` manda al login y, al entrar, vuelve al pago con el cobro de Emprendedor ($30.000) ya abierto y el aviso «Vienes de tu caja»; al volver de la pasarela (`?success=true`) sale «Abrir mi caja». El aviso de la caja se probó dibujándolo con tokens de prueba.
+- [ ] **Sin probar**: el recorrido contra la caja real (la API local no tiene `CAJA_JWT_SECRET`/`CAJA_URL`), el aspecto del aviso en el celular (solo se generó una página estática) y un pago real con Efipay (en local el pago es de prueba).
+- [ ] **Publicar**: API → `caja-emprendedor` (Railway) + Promote en Vercel; **Caja → `main`**. Ojo: en `granizados-caja` otra sesión tiene cambios sin commitear (sugerencias, novedades, Ajustes); commitear solo `NegocioFiltro.java`, `AccesoAntigravityTest.java`, `suscripcion*.ts`, `AvisoSuscripcion*.tsx`, y los pedazos de `App.tsx`, `api.ts` y `estilos.css` de esta tanda. Orden: primero la API (los tokens viejos sin `renovar` igual muestran el aviso, solo sin botón).
+- [ ] **Hueco que queda**: el trabajador que entra con PIN usa un token de la propia caja (sin estado), así que **si el dueño no paga, su equipo sigue vendiendo**. Decidir si la caja consulta a Antigravity por el estado del negocio al entrar un trabajador.
+- [ ] **Limitación de Efipay**: no deja pagar un plan que sigue vigente («Ya tienes este plan»), por eso no hay aviso previo con botón para quien ya pagó; solo le llegan los avisos de renovación (correo/WhatsApp/panel). Si se quiere renovar antes de que venza hay que cambiar `validarCompra` (¿sumar un mes al fin actual?).
+
 ## Avances 2026-12-14: admin legible, ventas de caja y portada sin promesas falsas
 - [x] Admin: sigue el tema oscuro (antes las letras salían claras sobre fondo blanco). Los planes de caja ya salen en las listas (un Emprendedor se veía como «Starter») y se quitaron dos botones que no llevaban a nada.
 - [x] Admin → «Ventas de caja»: vendido, unidades, ganancia y última venta por negocio; detalle por día y producto. Lectura con token de solo mirar, sin clientes ni fiados.
 - [x] Seguridad: exportar productos ya no entrega los de todos los negocios; la copia de la base completa es solo para el admin.
 - [x] Portada: quitado lo que no existe (WhatsApp «oficial», audios, White Label, Wompi/Bold, sentimiento, 300 % más ventas, copias automáticas).
-- [ ] **Ver en pantalla** el admin y la portada (la vista previa no se pudo abrir). Pruebas 274/274 y el panel compila.
-- [ ] Publicar: rama `caja-emprendedor` + Promote en Vercel.
+- [x] Publicado (rama `caja-emprendedor` + Promote). El fundador confirmó que las ventas de caja se ven en el admin. Pruebas 274/274.
+- [ ] Revisar en pantalla la portada nueva y que en modo oscuro se lea todo el admin.
 - [ ] Decir en los términos que el administrador puede ver los totales de ventas de cada negocio.
 
 - [x] (14 dic, tarde) Admin → Resumen suma las ventas de caja de todos los negocios (hasta 1 año); las etiquetas y barras por plan ya incluyen los planes de caja.
@@ -64,7 +76,15 @@
 - [ ] Activar el 2FA en la cuenta real y guardar los códigos de respaldo.
 - [ ] Idea sin implementar: "recordar este dispositivo 30 días".
 
-## 📅 Plan para Hoy: 2026-11-26
+## 📅 Plan para Hoy: 2026-12-16
+0. [ ] **Publicar el aviso de fin de prueba** (ver «Avances 2026-12-15»: API + panel, y la caja con solo los archivos de esta tanda) y **probarlo de punta a punta con una cuenta Emprendedor**: registrarla, poner `trial_hasta` a 2 días y luego vencida, entrar a la caja, ver el aviso, «Pagar mi plan» → panel → Efipay → «Abrir mi caja». Es la misma prueba del **primer pago real** (punto 3).
+1. [ ] **Cambiar `CAJA_JWT_SECRET`** en Railway (Antigravity y Caja, el mismo valor): el actual salió en una captura de pantalla y con él se puede entrar a la caja de cualquier negocio.
+2. [ ] Poner `PIN_DUENO=false` en la Caja y activar la verificación en dos pasos en la cuenta del fundador.
+3. [ ] Probar de principio a fin una cuenta Emprendedor real (registro → caja → panel) y un primer pago.
+4. [ ] Acompañar al primer cliente de la caja y anotar qué le cuesta.
+5. [ ] Decir en los términos que el administrador ve los totales de ventas de cada negocio.
+
+## Pendientes anteriores (plan del 26 nov)
 
 ### ⭐ Prioridad de hoy (dejado por el cierre del 25 nov)
 1. [ ] **Caja genérica (repo `granizados-caja`)** — es lo que hoy impide ofrecerla a estudiantes que no venden bebidas. Visto al armar la demo: (a) elegir la plantilla «Café y panadería» en el arranque guiado **no reemplaza** los cócteles iniciales (Smirnoff, Piña colada…); (b) textos fijos «GRANIZADOS 20», «Sabores más pedidos», «Buscar sabor…»; (c) promos de «refrescantes» prendidas en un negocio nuevo. Hacer que la plantilla cargue sus productos y que los textos usen «productos» salvo en el negocio 1.

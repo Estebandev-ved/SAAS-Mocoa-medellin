@@ -81,6 +81,20 @@ test('en prueba gratis el estado es trial y vigente_hasta es el fin de la prueba
     assert.equal(d.vigente_hasta, EN_3_DIAS.toISOString());
 });
 
+test('el token dice a dónde pagar: la pantalla de suscripción del panel, abriendo el cobro directo', async () => {
+    const { body } = await llamar({ fila: FILA_TRIAL, env: { ...ENV, FRONTEND_URL: 'https://panel.example.test/' } });
+    assert.equal(jwt.verify(body.token, SECRETO).renovar, 'https://panel.example.test/suscripcion?pagar=1&desde=caja');
+});
+
+test('quien tiene la prueba vencida igual recibe token (para ver sus datos y saber a dónde pagar)', async () => {
+    const vencida = { suscripcion_activa: 0, suscripcion_inicio: null, suscripcion_fin: null, trial_hasta: new Date('2026-09-20T12:00:00Z') };
+    const { status, body } = await llamar({ fila: vencida, env: { ...ENV, FRONTEND_URL: 'https://panel.example.test' } });
+    assert.equal(status, 200);
+    const d = jwt.verify(body.token, SECRETO);
+    assert.equal(d.estado, 'vencido');
+    assert.equal(d.renovar, 'https://panel.example.test/suscripcion?pagar=1&desde=caja');
+});
+
 test('suscripción terminada => estado vencido y vigente_hasta null', () => {
     const r = estadoParaCaja({
         suscripcion_activa: 0, suscripcion_inicio: new Date('2026-08-01T00:00:00Z'),

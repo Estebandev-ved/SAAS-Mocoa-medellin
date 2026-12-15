@@ -76,7 +76,7 @@ export default function AppShell() {
   const { resolved, toggle } = useTheme();
   const { eventos } = usePedidosLive();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const reducir = useReducedMotion();
 
   const [planApi, setPlanApi] = useState(null);
@@ -135,7 +135,8 @@ export default function AppShell() {
     [resolved, toggle]
   );
 
-  if (!loading && !isAuthenticated) return <Navigate to="/login" replace />;
+  // Se recuerda a dónde iba (p. ej. el pago que le mandó la caja) para llevarlo ahí al iniciar sesión.
+  if (!loading && !isAuthenticated) return <Navigate to="/login" replace state={{ from: pathname + search }} />;
 
   const barra = (esPlanCaja(plan) ? BARRA_INFERIOR_CAJA : BARRA_INFERIOR).map((p) => todos.find((i) => i.path === p)).filter(Boolean);
   const tituloActual = todos.find((i) => i.path === pathname)?.label || '';
