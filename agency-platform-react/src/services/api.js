@@ -56,6 +56,8 @@ export const authService = {
         const response = await api.post('/auth/login/2fa', { token_2fa: token2fa, codigo });
         return response.data;
     },
+    googleConfig: async () => (await api.get('/auth/google/config')).data,
+    loginGoogle: async (credential) => (await api.post('/auth/google', { credential })).data,
     forgotPassword: async (email) => {
         const response = await api.post('/auth/forgot-password', { email });
         return response.data;

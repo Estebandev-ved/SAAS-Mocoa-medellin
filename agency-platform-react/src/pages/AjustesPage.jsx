@@ -13,6 +13,7 @@ import { limpiarCodigoApp } from '../services/codigo2fa';
 import QRCode from 'qrcode';
 import ActivarAvisos from '../components/ActivarAvisos';
 import SelectorTipoNegocio from '../components/SelectorTipoNegocio';
+import BotonGoogle from '../components/BotonGoogle';
 import { olvidarNegocio } from '../hooks/useNegocio';
 import { leerPreferencias, sincronizarPreferencias, guardarPreferencias } from '../utils/preferencias';
 import { useTheme } from '../context/ThemeContext';
@@ -1481,6 +1482,90 @@ function DosFactoresCard() {
   );
 }
 
+// Enlazar la cuenta de Google para entrar sin escribir la contraseña. Pide la contraseña (y el código si hay dos
+// pasos) para agregarla o quitarla. Sin GOOGLE_CLIENT_ID en el servidor la tarjeta no aparece.
+function GoogleCard() {
+  const [estado, setEstado] = useState(null);
+  const [fase, setFase] = useState('inicio'); // inicio | enlazar | quitar
+  const [password, setPassword] = useState('');
+  const [codigo, setCodigo] = useState('');
+  const [aviso, setAviso] = useState('');
+  const [error, setError] = useState('');
+
+  const cargar = useCallback(() => api.get('/auth/google/estado').then(({ data }) => setEstado(data)).catch(() => {}), []);
+  useEffect(() => { cargar(); }, [cargar]);
+
+  if (!estado?.disponible) return null;
+
+  const abrir = (cual) => { setFase(cual); setPassword(''); setCodigo(''); setError(''); setAviso(''); };
+  const listo = !!password && (!estado.pide_codigo || codigo.length >= 6);
+
+  const mandar = async (ruta, extra, mensaje) => {
+    setError('');
+    try {
+      await api.post(ruta, { password, codigo, ...extra });
+      abrir('inicio');
+      setAviso(mensaje);
+      cargar();
+    } catch (err) {
+      setError(err.response?.data?.error || 'No pudimos completar la acción. Intenta de nuevo.');
+    }
+  };
+
+  return (
+    <GlassCard>
+      <h3 className="font-head text-xl text-text mb-3 flex items-center gap-3">
+        <Mail className="w-5 h-5 text-accent" />
+        Entrar con Google
+      </h3>
+      <p className="text-sm font-body text-muted mb-5">
+        {estado.enlazada
+          ? <>Tu cuenta está enlazada con <b className="text-text">{estado.correo}</b>. Puedes entrar al panel y a la caja con el botón de Google.</>
+          : 'Enlaza tu cuenta de Google y la próxima vez entras con un toque, sin escribir la contraseña.'}
+      </p>
+      {aviso && <p role="status" className="text-sm text-accent mb-4">{aviso}</p>}
+
+      {fase === 'inicio' ? (
+        <button
+          type="button"
+          onClick={() => abrir(estado.enlazada ? 'quitar' : 'enlazar')}
+          className="px-6 py-3 rounded-xl font-head font-semibold border border-border text-text hover:border-accent transition-colors"
+        >
+          {estado.enlazada ? 'Quitar cuenta de Google' : 'Enlazar cuenta con Google'}
+        </button>
+      ) : (
+        <form
+          className="space-y-4 max-w-md"
+          onSubmit={(e) => { e.preventDefault(); if (fase === 'quitar' && listo) mandar('/auth/google/quitar', {}, 'Quitamos la cuenta de Google.'); }}
+        >
+          <FormField label="Tu contraseña" icon={Key} mono>
+            <InputField type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          </FormField>
+          {estado.pide_codigo && (
+            <FormField label="Código de tu app autenticadora" icon={ShieldCheck} mono>
+              <InputField inputMode="numeric" autoComplete="one-time-code" value={codigo} onChange={(e) => setCodigo(e.target.value.trim())} />
+            </FormField>
+          )}
+          {error && <p role="alert" className="text-sm text-danger-text">{error}</p>}
+          {fase === 'enlazar' && (listo
+            ? <BotonGoogle clientId={estado.client_id} alEntrar={(credential) => mandar('/auth/google/enlazar', { credential }, 'Listo: ya puedes entrar con Google.')} />
+            : <p className="text-xs text-muted">Escribe tu contraseña y aquí aparece el botón de Google.</p>)}
+          <div className="flex gap-3">
+            {fase === 'quitar' && (
+              <button type="submit" disabled={!listo} className="px-6 py-3 rounded-xl font-head font-semibold bg-danger/20 text-danger-text border border-danger/30 disabled:opacity-50">
+                Quitar
+              </button>
+            )}
+            <button type="button" onClick={() => abrir('inicio')} className="px-6 py-3 rounded-xl font-head text-muted hover:text-text">
+              Cancelar
+            </button>
+          </div>
+        </form>
+      )}
+    </GlassCard>
+  );
+}
+
 function SeguridadTab() {
   const { logout } = useAuth();
   const navigate = useNavigate();
@@ -1636,6 +1721,8 @@ function SeguridadTab() {
       </GlassCard>
 
       <DosFactoresCard />
+
+      <GoogleCard />
 
       <GlassCard className="border-danger/20">
         <h3 className="font-head text-xl text-text mb-4 flex items-center gap-3">

@@ -125,6 +125,13 @@ function getEmailContent(tipo, data) {
         <p style="color: #8B949E; margin: 20px 0;">Por seguridad cerramos las sesiones abiertas. Si no fuiste tú, recupera tu cuenta de inmediato desde "Olvidé mi contraseña" y escríbenos.</p>
       `
     },
+    google_enlazado: {
+      titulo: 'Enlazaste una cuenta de Google',
+      contenido: `
+        <p style="color: #FFFFFF; font-size: 18px;">Ahora puedes entrar con Google</p>
+        <p style="color: #8B949E; margin: 20px 0;">Si no fuiste tú, cambia tu contraseña de inmediato y quita la cuenta de Google en Ajustes → Seguridad.</p>
+      `
+    },
     dos_factores_activado: {
       titulo: 'Verificación en dos pasos activada',
       contenido: `

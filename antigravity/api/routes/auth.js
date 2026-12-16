@@ -5,6 +5,7 @@ const pool = require('../../db/config');
 const { sanitizeAvatar, parseAvatar } = require('../services/avatar');
 const { validarPassword, huellaPassword } = require('../services/passwordPolicy');
 const totp = require('../services/totp');
+const google = require('../services/google');
 const { PLANES_DE_REGISTRO, diasDePruebaAlRegistrarse } = require('../services/billing');
 const { verificarAuth } = require('../middleware/auth');
 
@@ -311,6 +312,97 @@ router.post('/login/2fa', [
     }
 });
 
+// ============ ENTRAR CON GOOGLE ============
+// Solo abre cuentas que ya la enlazaron desde Ajustes (con su contraseña): nunca se empareja sola por el correo.
+// Las columnas google_* se consultan únicamente aquí: el ingreso con contraseña no depende de ellas.
+
+router.get('/google/config', (req, res) => res.json({ client_id: google.clientId() }));
+
+router.post('/google', [
+    loginRateLimit,
+    body('credential').isString().isLength({ min: 100, max: 4000 })
+], async (req, res) => {
+    if (!validationResult(req).isEmpty()) return res.status(400).json({ error: 'No llegó la respuesta de Google. Intenta de nuevo.' });
+    try {
+        const cuenta = await google.verificarCredencial(req.body.credential);
+        if (!cuenta) return res.status(401).json({ error: 'No pudimos comprobar tu cuenta de Google. Intenta de nuevo.' });
+        const [negocios] = await pool.query(`SELECT ${COLS_LOGIN} FROM negocios WHERE google_sub = ?`, [cuenta.sub]);
+        const negocio = negocios[0];
+        if (!negocio) {
+            return res.status(404).json({
+                error: 'Esa cuenta de Google todavía no está enlazada. Entra con tu correo y contraseña y enlázala en Ajustes → Seguridad.',
+                codigo: 'GOOGLE_SIN_ENLAZAR'
+            });
+        }
+        if (negocio.cuenta_bloqueada) return res.status(403).json(RESPUESTA_BLOQUEADA);
+        // Google no reemplaza la verificación en dos pasos: si está activa, se pide igual.
+        if (negocio.totp_activo) {
+            const token2fa = jwt.sign({ negocio_id: negocio.id, proposito: '2fa', pv: huellaPassword(negocio.password) }, SECRETO_2FA(), { expiresIn: '5m' });
+            return res.json({ requiere_2fa: true, token_2fa: token2fa });
+        }
+        return await completarLogin(negocio, res);
+    } catch (error) {
+        console.error('[Auth] Error en login con Google:', error);
+        res.status(500).json({ error: 'No se pudo entrar con Google' });
+    }
+});
+
+router.get('/google/estado', verificarAuth, async (req, res) => {
+    try {
+        const [r] = await pool.query('SELECT google_email, google_sub, totp_activo FROM negocios WHERE id = ?', [req.negocioId]);
+        res.json({
+            disponible: Boolean(google.clientId()),
+            client_id: google.clientId(),
+            enlazada: Boolean(r[0]?.google_sub),
+            correo: r[0]?.google_email || null,
+            pide_codigo: Boolean(r[0]?.totp_activo)
+        });
+    } catch (error) {
+        console.error('[Auth] Error estado Google:', error);
+        res.status(500).json({ error: 'No se pudo consultar' });
+    }
+});
+
+// Agregar o quitar una puerta de entrada pide la contraseña (y el código si hay dos pasos): una sesión abierta no basta.
+async function confirmarParaGoogle(negocio, { password, codigo }) {
+    const bcrypt = require('bcryptjs');
+    if (!password || !negocio?.password || !bcrypt.compareSync(String(password), negocio.password)) return 'Contraseña incorrecta';
+    if (negocio.totp_activo && !(await validarSegundoFactor(negocio, codigo))) return 'Código incorrecto';
+    return null;
+}
+
+router.post('/google/enlazar', verificarAuth, twoFactorRateLimit, async (req, res) => {
+    try {
+        const negocio = await cargarNegocio2FA(req.negocioId);
+        const problema = await confirmarParaGoogle(negocio, req.body);
+        if (problema) return res.status(401).json({ error: problema });
+        const cuenta = await google.verificarCredencial(req.body.credential);
+        if (!cuenta) return res.status(400).json({ error: 'No pudimos comprobar tu cuenta de Google. Intenta de nuevo.' });
+        await pool.query('UPDATE negocios SET google_sub = ?, google_email = ? WHERE id = ?', [cuenta.sub, cuenta.email, negocio.id]);
+        avisarPorCorreo('google_enlazado', negocio.email_dueno, {});
+        res.json({ enlazada: true, correo: cuenta.email });
+    } catch (error) {
+        if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Esa cuenta de Google ya está enlazada a otro negocio.' });
+        if (responder2FAIlegible(res, error)) return;
+        console.error('[Auth] Error al enlazar Google:', error);
+        res.status(500).json({ error: 'No se pudo enlazar' });
+    }
+});
+
+router.post('/google/quitar', verificarAuth, twoFactorRateLimit, async (req, res) => {
+    try {
+        const negocio = await cargarNegocio2FA(req.negocioId);
+        const problema = await confirmarParaGoogle(negocio, req.body);
+        if (problema) return res.status(401).json({ error: problema });
+        await pool.query('UPDATE negocios SET google_sub = NULL, google_email = NULL WHERE id = ?', [negocio.id]);
+        res.json({ enlazada: false });
+    } catch (error) {
+        if (responder2FAIlegible(res, error)) return;
+        console.error('[Auth] Error al quitar Google:', error);
+        res.status(500).json({ error: 'No se pudo quitar' });
+    }
+});
+
 // ============ VERIFICACIÓN EN DOS PASOS (configuración, requiere sesión) ============
 
 async function cargarNegocio2FA(id) {
@@ -571,6 +663,13 @@ router.post('/reset-password', [
                     intentos_login_fallidos = 0, cuenta_bloqueada = false WHERE id = ?`,
             [passwordHash, negocios[0].id]
         );
+
+        // Recuperar la cuenta también quita Google: si alguien ajeno la había enlazado, pierde esa entrada.
+        try {
+            await pool.query('UPDATE negocios SET google_sub = NULL, google_email = NULL WHERE id = ?', [negocios[0].id]);
+        } catch (e) {
+            console.error('[Auth] No se pudo quitar Google (¿migración pendiente?):', e.message);
+        }
 
         avisarPorCorreo('password_cambiada', email, {});
 

@@ -51,6 +51,7 @@ const MIGRACIONES = [
     'migrate_inventario.js',
     'migrate_instagram_token.js',
     'migrate_mostrador.js',
+    'migrate_google.js',
 ];
 
 const BASE = process.env.MYSQL_DATABASE || 'antigravity';

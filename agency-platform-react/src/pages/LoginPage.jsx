@@ -6,6 +6,8 @@ import { useAuth } from '../context/AuthContext';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Lock, Mail, ArrowRight, Loader2, AlertCircle, ShieldCheck } from 'lucide-react';
 import AuthLayout from '../components/AuthLayout';
+import BotonGoogle from '../components/BotonGoogle';
+import { authService } from '../services/api';
 
 const LoginPage = () => {
     const [email, setEmail] = useState('');
@@ -20,7 +22,11 @@ const LoginPage = () => {
     const [codigo, setCodigo] = useState('');
     const [usarRespaldo, setUsarRespaldo] = useState(false);
 
-    const { login, login2fa } = useAuth();
+    // Sin GOOGLE_CLIENT_ID en el servidor (o sin señal) no sale el botón.
+    const [googleId, setGoogleId] = useState(null);
+    useEffect(() => { authService.googleConfig().then((c) => setGoogleId(c.client_id)).catch(() => {}); }, []);
+
+    const { login, login2fa, loginGoogle } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
     // A dónde iba antes de que le pidieran iniciar sesión (p. ej. el pago al que lo mandó la caja).
@@ -39,8 +45,16 @@ const LoginPage = () => {
         setIsLoading(true);
         setError('');
 
-        const result = token2fa ? await login2fa(token2fa, codigoEscrito) : await login(email, password);
+        recibir(token2fa ? await login2fa(token2fa, codigoEscrito) : await login(email, password));
+    };
 
+    const conGoogle = async (credential) => {
+        setIsLoading(true);
+        setError('');
+        recibir(await loginGoogle(credential));
+    };
+
+    const recibir = (result) => {
         if (result.requiere2fa) {
             setToken2fa(result.token2fa);
             setIsLoading(false);
@@ -200,6 +214,15 @@ const LoginPage = () => {
                         )}
                     </button>
                 </form>
+
+                {googleId && !token2fa && (
+                    <div className="mt-6 space-y-4">
+                        <div className="flex items-center gap-3 text-muted text-xs">
+                            <span className="h-px flex-1 bg-border" />o<span className="h-px flex-1 bg-border" />
+                        </div>
+                        <BotonGoogle clientId={googleId} alEntrar={conGoogle} texto="signin_with" />
+                    </div>
+                )}
 
                 <div className="mt-8 text-center">
                     <p className="text-muted text-xs">

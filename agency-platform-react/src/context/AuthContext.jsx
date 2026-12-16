@@ -59,6 +59,23 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // Igual que login, pero con la credencial de Google (solo cuentas que ya la enlazaron).
+  const loginGoogle = async (credential) => {
+    try {
+      const response = await authService.loginGoogle(credential);
+      if (response.requiere_2fa) {
+        return { success: false, requiere2fa: true, token2fa: response.token_2fa };
+      }
+      if (response.token) {
+        guardarSesion(response);
+        return { success: true, negocio: response.negocio };
+      }
+      return { success: false, error: response.error };
+    } catch (error) {
+      return { success: false, error: mensajeError(error) };
+    }
+  };
+
   const register = async (name, email, password, phone, avatar, terminos, plan) => {
     try {
       const response = await authService.register(name, email, password, phone, avatar, terminos, plan);
@@ -137,7 +154,7 @@ export const AuthProvider = ({ children }) => {
   }, [token, refrescarPlan]);
 
   return (
-    <AuthContext.Provider value={{ user, token, login, login2fa, logout, register, updateUser, refrescarPlan, loading, isAuthenticated: !!token }}>
+    <AuthContext.Provider value={{ user, token, login, login2fa, loginGoogle, logout, register, updateUser, refrescarPlan, loading, isAuthenticated: !!token }}>
       {children}
     </AuthContext.Provider>
   );
