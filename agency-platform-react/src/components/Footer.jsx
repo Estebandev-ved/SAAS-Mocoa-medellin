@@ -58,6 +58,7 @@ const Footer = () => {
           <div>
             <h4 className="text-xs font-bold text-text uppercase tracking-[0.04em] mb-6">Producto</h4>
             <ul className="flex flex-col gap-4 list-none p-0">
+              <li><a href="#productos" className="text-muted hover:text-accent text-sm no-underline transition-colors">Neto+ y CardPass</a></li>
               <li><a href="#features" className="text-muted hover:text-accent text-sm no-underline transition-colors">Características</a></li>
               <li><a href="#process" className="text-muted hover:text-accent text-sm no-underline transition-colors">Cómo funciona</a></li>
               <li><a href="#interactive" className="text-muted hover:text-accent text-sm no-underline transition-colors">Demo en Vivo</a></li>

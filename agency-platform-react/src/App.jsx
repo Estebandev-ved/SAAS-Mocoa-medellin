@@ -15,6 +15,7 @@ import Hero from './components/Hero';
 import Ticker from './components/Ticker';
 import Features from './components/Features';
 import Ecosystem from './components/Ecosystem';
+import Productos from './components/Productos';
 import InteractiveDemo from './components/InteractiveDemo';
 import ROISimulator from './components/ROISimulator';
 import Process from './components/Process';
@@ -92,6 +93,7 @@ const HomePage = () => (
       <Ticker />
       <Features />
       <Ecosystem />
+      <Productos />
       <InteractiveDemo />
       <VideoDemo />
       <ROISimulator />

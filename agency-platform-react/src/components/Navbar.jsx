@@ -18,6 +18,7 @@ const Navbar = () => {
 
   const navLinks = [
     { name: 'Ecosistema', href: '/#ecosistema' },
+    { name: 'Productos', href: '/#productos' },
     { name: 'ROI', href: '/#simulador' },
     { name: 'Demo Bot', href: '/#interactive' },
     { name: 'Proceso', href: '/#proceso' },

@@ -2,6 +2,14 @@
 
 ---
 
+## Avances 2026-12-18: Neto+ (la caja) y CardPass (sellos) entran al ecosistema Antigravity
+- [x] **Qué son**: **Neto+** = la caja (`granizados-caja`); **CardPass** = la tarjeta de sellos (`Proyecto Personal/sellos`, Firebase `dopamina-b62fb`, su `brand.js` ya dice «por Antigravity»). Antes no aparecían en ningún texto de la plataforma.
+- [x] **Portada**: sección nueva «Productos Antigravity» (`components/Productos.jsx`) entre Ecosistema y Demo, con una tarjeta por producto (solo lo que existe hoy), enlace «Productos» en el menú y en el pie, y en el Ecosistema: «Neto+, la caja» (Conexión) y «CardPass» (Marketing). `vite build` bien; revisado en computador y celular (sin desborde, sin errores en consola).
+- [ ] **Falta la dirección de CardPass**: no hay dominio público conocido. Poner `VITE_CARDPASS_URL` en Vercel; mientras esté vacía, su botón lleva a Contacto. (La de Neto+ sale de `VITE_CAJA_URL`, por defecto `caja.dopaminaeventos.shop`.)
+- [ ] **Decidir**: ¿renombrar de verdad la caja a «Neto+» dentro de la app (título, manifiesto, `Marca.tsx`, textos del panel y planes que dicen «la caja»)? Hoy solo la portada usa el nombre.
+- [ ] **Sin juntar todavía**: CardPass tiene su propia base (Firebase) y sus propios usuarios; no comparte cuenta, plan ni cobro con el panel. Decidir si se enlaza (entrar con la misma cuenta, plan que incluya ambos).
+- [ ] **Sin publicar**: commit local; subir a `caja-emprendedor` y Promote en Vercel.
+
 ## Avances 2026-12-15: se acaba la prueba → la caja avisa y lleva a pagar al panel (sin publicar)
 - [x] **Cómo se paga**: la pasarela ya era Efipay (pago único de 1 mes, en el panel → Suscripción). No se duplicó en la caja: la caja avisa y manda al panel; al pagar se vuelve a abrir la caja desde ahí.
 - [x] **API** (`api/routes/caja.js`): el token de la caja trae `renovar` = `FRONTEND_URL/suscripcion?pagar=1&desde=caja`. 2 pruebas nuevas (276 en total).
@@ -10,7 +18,8 @@
 - [x] **Panel**: `/suscripcion?pagar=1` abre directo el cobro del plan de la cuenta (`SuscripcionPage`); si no tenía sesión, `AppShell` + `LoginPage` la devuelven ahí después de entrar (solo rutas internas); al confirmar el pago de un plan de caja sale «Abrir mi caja» (`PagoResultado`). `vite build` bien.
 - [x] **Probado en local (API + panel + MySQL, cuenta de prueba ya borrada)**: sin sesión, `/suscripcion?pagar=1&desde=caja` manda al login y, al entrar, vuelve al pago con el cobro de Emprendedor ($30.000) ya abierto y el aviso «Vienes de tu caja»; al volver de la pasarela (`?success=true`) sale «Abrir mi caja». El aviso de la caja se probó dibujándolo con tokens de prueba.
 - [ ] **Sin probar**: el recorrido contra la caja real (la API local no tiene `CAJA_JWT_SECRET`/`CAJA_URL`), el aspecto del aviso en el celular (solo se generó una página estática) y un pago real con Efipay (en local el pago es de prueba).
-- [ ] **Publicar**: API → `caja-emprendedor` (Railway) + Promote en Vercel; **Caja → `main`**. Ojo: en `granizados-caja` otra sesión tiene cambios sin commitear (sugerencias, novedades, Ajustes); commitear solo `NegocioFiltro.java`, `AccesoAntigravityTest.java`, `suscripcion*.ts`, `AvisoSuscripcion*.tsx`, y los pedazos de `App.tsx`, `api.ts` y `estilos.css` de esta tanda. Orden: primero la API (los tokens viejos sin `renovar` igual muestran el aviso, solo sin botón).
+- [x] **API y panel subidos** a `caja-emprendedor` (commit 82de1ab, 15 dic). Falta: **Promote to Production en Vercel** (lo hace el fundador) y confirmar en el log de Railway que arrancó bien.
+- [x] **Caja subida a `main`** (commit d86dee6 de `granizados-caja`, solo lo de esta tanda; lo de la otra sesión —novedades e ideas— sigue sin commitear en su carpeta). Falta confirmar que Railway/Vercel de la caja desplegaron y mirar el aviso en un celular real. Ojo: en `granizados-caja` otra sesión tiene cambios sin commitear (sugerencias, novedades, Ajustes); commitear solo `NegocioFiltro.java`, `AccesoAntigravityTest.java`, `suscripcion*.ts`, `AvisoSuscripcion*.tsx`, y los pedazos de `App.tsx`, `api.ts` y `estilos.css` de esta tanda. Orden: primero la API (los tokens viejos sin `renovar` igual muestran el aviso, solo sin botón).
 - [ ] **Hueco que queda**: el trabajador que entra con PIN usa un token de la propia caja (sin estado), así que **si el dueño no paga, su equipo sigue vendiendo**. Decidir si la caja consulta a Antigravity por el estado del negocio al entrar un trabajador.
 - [ ] **Limitación de Efipay**: no deja pagar un plan que sigue vigente («Ya tienes este plan»), por eso no hay aviso previo con botón para quien ya pagó; solo le llegan los avisos de renovación (correo/WhatsApp/panel). Si se quiere renovar antes de que venza hay que cambiar `validarCompra` (¿sumar un mes al fin actual?).
 

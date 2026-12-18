@@ -71,7 +71,8 @@ const MODULES = [
     features: [
       { icon: Users, title: 'Campañas Masivas', desc: 'Envío segmentado de promociones y novedades.' },
       { icon: Target, title: 'Re-engagement', desc: 'Bots que reactivan clientes inactivos automáticamente.' },
-      { icon: Zap, title: 'Cupones', desc: 'Códigos de descuento para que tus clientes vuelvan.' }
+      { icon: Zap, title: 'Cupones', desc: 'Códigos de descuento para que tus clientes vuelvan.' },
+      { icon: CreditCard, title: 'CardPass', desc: 'Tarjeta de sellos con QR: 10 sellos y un premio para que vuelvan.' }
     ]
   },
   {
@@ -83,7 +84,7 @@ const MODULES = [
     desc: 'Lo que vendes en persona y por WhatsApp se mira en un solo panel.',
     features: [
       { icon: CreditCard, title: 'Nequi y Transferencia', desc: 'El bot pide el comprobante y el pago queda registrado en el pedido.' },
-      { icon: Database, title: 'La Caja', desc: 'Vende desde el celular y mira tus números en el panel.' },
+      { icon: Database, title: 'Neto+, la caja', desc: 'Vende desde el celular y mira tus números en el panel.' },
       { icon: Bell, title: 'Avisos', desc: 'Te avisa en el panel cuando llega un pedido nuevo.' }
     ]
   },
