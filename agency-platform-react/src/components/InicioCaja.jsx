@@ -107,7 +107,7 @@ export default function InicioCaja() {
                         </button>
                         <button type="button" onClick={() => navigate('/caja')}
                             className="flex-1 sm:flex-none justify-center inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-accent text-bg font-semibold hover:opacity-90 transition-opacity">
-                            <Store className="w-4 h-4" /> Abrir mi caja
+                            <Store className="w-4 h-4" /> Abrir Neto+
                         </button>
                     </div>
                 </header>

@@ -104,7 +104,7 @@ function gruposDeCaja(grupos) {
   return grupos
     .filter((g) => !OCULTOS_CON_CAJA.includes(g.id))
     .map((g) => {
-      if (g.id === 'ventas') return { ...g, label: 'Mi caja', icon: Store, items: [{ icon: Store, label: 'Mi caja', path: '/caja' }] };
+      if (g.id === 'ventas') return { ...g, label: 'Neto+', icon: Store, items: [{ icon: Store, label: 'Neto+', path: '/caja' }] };
       if (g.id === 'reportes') return { ...g, items: g.items.filter((i) => i.lock !== 'bot') };
       if (g.id === 'ajustes') return { ...g, items: g.items.filter((i) => !RUTAS_DE_CANALES.includes(i.path)) };
       return g;

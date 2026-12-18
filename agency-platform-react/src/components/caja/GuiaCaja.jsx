@@ -33,14 +33,14 @@ export default function GuiaCaja({ onAbrir, abriendo, conBotonDelPanel = true })
             <div className="grid gap-4 sm:grid-cols-2">
                 <section className="flex flex-col rounded-2xl border border-accent bg-accent-dim p-5">
                     <Store className="w-7 h-7 text-accent mb-3" aria-hidden="true" />
-                    <h2 className="font-head text-xl font-bold text-text">La caja: aquí vendes</h2>
+                    <h2 className="font-head text-xl font-bold text-text">Neto+: aquí vendes</h2>
                     <p className="text-sm text-muted mt-1 mb-5 flex-1">Anotas cada venta y cada gasto, y llevas tu inventario. Es la que usas todos los días.</p>
                     <button type="button" onClick={onAbrir} disabled={abriendo}
                         className="w-full h-12 inline-flex items-center justify-center gap-2 rounded-xl bg-accent hover:bg-accent2 text-white text-sm font-semibold border-none cursor-pointer transition-colors disabled:opacity-60">
                         {abriendo
                             ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                             : <ExternalLink className="w-4 h-4" aria-hidden="true" />}
-                        {abriendo ? 'Abriendo…' : 'Abrir la caja'}
+                        {abriendo ? 'Abriendo…' : 'Abrir Neto+'}
                     </button>
                 </section>
 

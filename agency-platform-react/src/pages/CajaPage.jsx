@@ -23,7 +23,7 @@ export default function CajaPage() {
 
       <header className="sticky top-0 z-40 bg-bg2/80 backdrop-blur-xl border-b border-border">
         <div className="max-w-3xl mx-auto px-4 py-4">
-          <h1 className="font-head text-xl text-text">Mi caja</h1>
+          <h1 className="font-head text-xl text-text">Neto+</h1>
           <p className="text-xs text-muted">Inventario, ventas y plata de tu emprendimiento.</p>
         </div>
       </header>

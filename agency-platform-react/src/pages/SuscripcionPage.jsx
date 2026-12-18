@@ -105,7 +105,7 @@ export default function SuscripcionPage() {
     if (['trial', 'vencida', 'inactiva'].includes(sub.estado) && planes.some((p) => p.id === sub.plan)) {
       abrirCambio(sub.plan);
     } else {
-      setToast({ type: 'success', message: 'Tu plan ya está activo. Abre tu caja y sigue vendiendo.' });
+      setToast({ type: 'success', message: 'Tu plan ya está activo. Abre Neto+ y sigue vendiendo.' });
     }
     // abrirCambio se redefine en cada render; aquí solo importa que corra una vez, cuando ya hay datos.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -257,7 +257,7 @@ export default function SuscripcionPage() {
 
         {desdeCaja && sub && sub.estado !== 'activa' && (
           <div className="mb-6 rounded-2xl bg-accent-dim border border-border p-4 text-sm text-text" role="status">
-            <strong>Vienes de tu caja.</strong> Paga tu plan aquí y, cuando termines, ábrela de nuevo con el botón que te
+            <strong>Vienes de Neto+.</strong> Paga tu plan aquí y, cuando termines, ábrelo de nuevo con el botón que te
             aparece al confirmar el pago. Tus ventas y tus números siguen ahí, no se pierde nada.
           </div>
         )}

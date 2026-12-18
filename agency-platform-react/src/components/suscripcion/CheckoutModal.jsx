@@ -82,7 +82,7 @@ export default function CheckoutModal({ info, cargando, error, modo, enviando, o
                   </p>
                   <p className="text-sm text-muted mt-0.5">
                     {info.plan_destino.id === 'universitario' || info.plan_destino.id === 'emprendedor'
-                      ? 'Revisa tu pedido y listo: tu caja te dice cuánto vendes y cuánto ganas.'
+                      ? 'Revisa tu pedido y listo: Neto+ te dice cuánto vendes y cuánto ganas.'
                       : 'Revisa tu pedido y listo: tu bot sigue vendiendo por ti.'}
                   </p>
                 </div>
