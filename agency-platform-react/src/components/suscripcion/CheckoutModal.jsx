@@ -9,8 +9,8 @@ const BTN_PRIMARIO =
 const BTN_SECUNDARIO =
   'h-12 px-5 rounded-xl bg-white hover:bg-bg2 text-text text-sm font-semibold border border-muted/40 transition-colors';
 
-// Lo que de verdad pasa con el dinero depende de la pasarela. Efipay es un pago único por 30 días
-// (no hay cobro automático), Stripe sí renueva solo: el texto no puede prometer lo que no ocurre.
+// Lo que de verdad pasa con el dinero depende de la pasarela. Efipay y Stripe renuevan solos cada mes hasta que
+// el dueño cancele: el texto no puede prometer lo que no ocurre.
 function NotaDePago({ modo, reiniciaCiclo }) {
   if (modo === 'efipay') {
     return (
@@ -19,7 +19,7 @@ function NotaDePago({ modo, reiniciaCiclo }) {
           <span>Pagas en la página segura de <strong>Efipay</strong>. Nosotros nunca vemos los datos de tu tarjeta ni de tu cuenta.</span>
         </li>
         <li className="flex gap-2"><Check size={16} className="text-success mt-0.5 shrink-0" aria-hidden="true" />
-          <span>Es un pago por <strong>1 mes</strong>. No hay cobros automáticos: renuevas cuando tú quieras.</span>
+          <span>Se cobra hoy y <strong>cada mes con la misma tarjeta</strong>, hasta que canceles. Cancelas cuando quieras desde Mi plan y conservas el mes pagado.</span>
         </li>
         <li className="flex gap-2"><Check size={16} className="text-success mt-0.5 shrink-0" aria-hidden="true" />
           <span>{reiniciaCiclo ? 'Tu mes se cuenta desde hoy con este pago.' : 'Tu plan se activa en cuanto Efipay confirma el pago.'}</span>
@@ -94,7 +94,7 @@ export default function CheckoutModal({ info, cargando, error, modo, enviando, o
                   <div>
                     <p className="text-xs font-semibold tracking-[0.04em] text-muted uppercase">Tu pedido</p>
                     <p className="font-head text-base font-bold text-text">Plan {destino.nombre}</p>
-                    <p className="text-sm text-muted">{modo === 'efipay' ? '1 mes de servicio' : 'Suscripción mensual'}</p>
+                    <p className="text-sm text-muted">Suscripción mensual</p>
                   </div>
                   <p className="font-mono text-lg font-bold text-text">{formatPrice(destino.precio)}</p>
                 </div>

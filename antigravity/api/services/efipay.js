@@ -37,8 +37,13 @@ function firmaValida(firma, cuerpoCrudo) {
     return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-// Crea el pago en Efipay y devuelve la URL a la que mandar al dueño.
+// Devuelve la URL a la que mandar al dueño para pagar. Si el plan existe en Efipay como suscripción
+// (`efipayPlanId` en planConfig) es el enlace de pago recurrente, que Efipay cobra solo cada mes
+// (ver efipaySuscripcion.js). Sin eso queda el pago único de antes.
 async function crearPago(negocioId, plan, planData) {
+    if (planData.efipayPlanId) {
+        return require('./efipaySuscripcion').crearEnlace(negocioId, plan, planData);
+    }
     const referencia = `NOMA-${negocioId}-${Date.now()}`;
     const monto = planData.price;
 
@@ -109,6 +114,11 @@ async function manejarWebhook(req, res) {
     }
     try {
         const json = JSON.parse(cuerpo.toString('utf8'));
+
+        // Avisos de las suscripciones recurrentes (renovación, cobro fallido, cancelación...): mismo webhook, otra forma.
+        const suscripcion = require('./efipaySuscripcion');
+        if (suscripcion.esEventoSuscripcion(json)) return suscripcion.manejarEvento(json, res);
+
         const status = json.transaction?.status;
         const checkout = json.checkout || {};
         const referencias = checkout.payment_gateway?.advanced_option?.references || [];
@@ -151,7 +161,9 @@ async function verificarPendientes(negocioId) {
             console.error(`[Efipay] No se pudo consultar el pago ${pago.payment_id}:`, err.message);
         }
     }
-    return { revisados: pendientes.length, aprobados };
+    // Las suscripciones recurrentes no dejan un payment_id que consultar: se buscan por el correo del dueño.
+    const recurrentes = await require('./efipaySuscripcion').verificarSuscripciones(negocioId);
+    return { revisados: pendientes.length + recurrentes.revisados, aprobados: aprobados + recurrentes.aprobados };
 }
 
 // Dice si Efipay acepta nuestras credenciales, sin revelar ningún secreto. Prueba la MISMA ruta
@@ -195,4 +207,8 @@ async function diagnosticar() {
     return out;
 }
 
-module.exports = { diagnosticar, crearPago, manejarWebhook, verificarPendientes, firmaValida, clasificarEstado };
+module.exports = {
+    diagnosticar, crearPago, manejarWebhook, verificarPendientes, firmaValida, clasificarEstado,
+    // Para efipaySuscripcion.js: misma URL base y mismo token que el resto de llamadas.
+    apiUrl: API_URL, authHeaders: headers,
+};

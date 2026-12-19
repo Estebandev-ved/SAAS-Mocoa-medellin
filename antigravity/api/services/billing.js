@@ -124,11 +124,18 @@ function validarCompra(n, plan) {
 
 // ===== Activación de plan =====
 // Único punto donde un pago (real o de prueba) cambia el plan del negocio.
-async function activarPlan(negocioId, plan, { metodo = 'emulado', stripeSubId = null, stripePaymentIntent = null, referenciaPago = null } = {}) {
+// `fin` (opcional) fija el fin del ciclo cuando la pasarela ya lo decidió: con una suscripción recurrente de
+// Efipay el ciclo termina cuando ella dice (ends_at), no "un mes desde que llegó el webhook".
+async function activarPlan(negocioId, plan, { metodo = 'emulado', stripeSubId = null, stripePaymentIntent = null, referenciaPago = null, fin: finPasarela = null } = {}) {
     const planData = getPlan(plan);
     const now = new Date();
-    const fin = new Date(now);
-    fin.setMonth(fin.getMonth() + 1);
+    let fin;
+    if (finPasarela instanceof Date && finPasarela.getTime() > now.getTime()) {
+        fin = new Date(finPasarela);
+    } else {
+        fin = new Date(now);
+        fin.setMonth(fin.getMonth() + 1);
+    }
     const numero = `INV-${PREFIJO_FACTURA[metodo] || 'PAG'}-${Date.now()}-${negocioId}`;
     // La columna se llama stripe_payment_intent por historia, pero guarda la referencia de cualquier pasarela.
     const refPago = referenciaPago || stripePaymentIntent;

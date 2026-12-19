@@ -87,7 +87,7 @@ Dos conclusiones: el plan Emprendedor sirve para **volumen** (hay que automatiza
 
 | Qué | Hoy | Qué falta |
 |---|---|---|
-| Cobro mensual | Efipay es pago único; cada mes el negocio vuelve a pagar a mano (ver README) | Avisos automáticos de renovación, corte suave al vencer y, si Efipay lo permite, cobro recurrente |
+| Cobro mensual | Efipay sí ofrece suscripciones: los 5 planes ya están integrados y cobran solos cada mes (19 dic); falta configurar el webhook de cada plan y el primer cobro real | Avisos de renovación para cuando un cobro falle, corte suave al vencer y medir cuántos renuevan |
 | Primer uso | Checklist de activación y plantillas por tipo de negocio | Importar productos desde Excel en el primer día y una guía corta para quien lleva cuaderno |
 | Ayuda | Guía de uso y consejos de Nova | Videos cortos (ya en la bitácora) y respuestas del bot de soporte a preguntas comunes |
 | Seguimiento | Hitos y avisos | Mensajes automáticos a quien se registró y no cargó productos (reactivación) |

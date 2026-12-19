@@ -27,7 +27,8 @@
 |---|---|---|
 | ☐ | `EFIPAY_ACCESS_TOKEN`, `EFIPAY_OFFICE_ID` (sucursal **3161**, no el 221), `EFIPAY_WEBHOOK_TOKEN` | Railway. Los de Efipay ya estaban; confirma que el log diga `Efipay aceptó el token`. |
 | ☐ | Webhook en el panel de Efipay | Registrar `https://<tu-API>/api/webhook/efipay` con el mismo `EFIPAY_WEBHOOK_TOKEN`. |
-| ☐ | **Primer pago de prueba** | Plan Emprendedor ($30.000): Mi plan → pagar → al volver el plan debe quedar activo con factura `INV-EFI-…`. |
+| ☐ | **Planes de suscripción en Efipay** (cobro mensual automático) | Los 5 planes ya están creados (Suscripciones → Planes, Producción, mensual) y sus IDs en `config/planConfig.js`. En **cada plan**: webhook → `https://<tu-API>/api/webhook/efipay` (mismo token); URLs de retorno aprobada/pendiente `https://antigravity.co/suscripcion?success=true`, rechazada `…?cancelled=true`; periodo de gracia de 3 días. Y en Railway: migración de `suscripciones_efipay` y `eventos_efipay` (`RUN_MIGRATIONS_ON_START=true`). |
+| ☐ | **Primer pago de prueba** | Plan Universitario ($20.000) o uno de prueba de $1.000: Mi plan → pagar con la **misma cuenta de correo** del negocio → al volver el plan debe quedar activo con factura `INV-EFI-…`, y `eventos_efipay` sin filas `sin_negocio`. Un mes después debe llegar solo el `renew`. |
 
 ## 3. Avisos y correo
 

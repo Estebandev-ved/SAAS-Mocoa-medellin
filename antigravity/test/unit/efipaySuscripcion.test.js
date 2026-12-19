@@ -1,0 +1,258 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+process.env.EFIPAY_WEBHOOK_TOKEN = 'token-de-prueba';
+delete process.env.EFIPAY_API_URL;
+
+const db = require('../../db/config');
+const billing = require('../../api/services/billing');
+const { PLANS, PLAN_ORDER, getPlanPorEfipayId } = require('../../config/planConfig');
+const s = require('../../api/services/efipaySuscripcion');
+
+// ===== Planes de Efipay =====
+
+test('cada plan tiene su plan de Efipay, con UUID distinto, y se reconoce al revés', () => {
+    const ids = PLAN_ORDER.map((p) => PLANS[p].efipayPlanId);
+    ids.forEach((id) => assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/));
+    assert.equal(new Set(ids).size, PLAN_ORDER.length);
+    for (const p of PLAN_ORDER) assert.equal(getPlanPorEfipayId(PLANS[p].efipayPlanId).id, p);
+    assert.equal(getPlanPorEfipayId(PLANS.starter.efipayPlanId.toUpperCase()).id, 'starter');
+    assert.equal(getPlanPorEfipayId('no-existe'), null);
+    assert.equal(getPlanPorEfipayId(undefined), null);
+});
+
+test('el enlace de pago es el checkout alojado de Efipay del plan', () => {
+    assert.equal(
+        s.urlCheckout(PLANS.emprendedor),
+        'https://sag.efipay.co/checkout/subscription-gateway/01a29003-a68d-7049-923c-78be06abd62a'
+    );
+});
+
+// ===== Reconocer y leer los avisos =====
+
+test('esEventoSuscripcion distingue los avisos de suscripción del pago único de antes', () => {
+    assert.equal(s.esEventoSuscripcion({ meta: { event_type: 'subscription.renewed' }, subscription: { id: 'x' } }), true);
+    assert.equal(s.esEventoSuscripcion({ transaction: { status: 'Aprobada' }, checkout: {} }), false);
+    assert.equal(s.esEventoSuscripcion({ meta: { event_type: 'subscription.renewed' } }), false);
+    assert.equal(s.esEventoSuscripcion(null), false);
+});
+
+test('claveDeEvento usa status.key y cae al tipo del evento', () => {
+    assert.equal(s.claveDeEvento({ status: { key: 'renew' }, meta: { event_type: 'subscription.created' } }), 'renew');
+    assert.equal(s.claveDeEvento({ meta: { event_type: 'subscription.payment_retry' } }), 'retry');
+    assert.equal(s.claveDeEvento({ meta: { event_type: 'subscription.invitation_accepted' } }), 'renewed');
+    assert.equal(s.claveDeEvento({}), null);
+});
+
+test('pagoAprobado solo acepta transacciones aprobadas', () => {
+    assert.equal(s.pagoAprobado({ transaction: { status_key: 'approved' } }), true);
+    assert.equal(s.pagoAprobado({ transaction: { status: 'Aprobada' } }), true);
+    assert.equal(s.pagoAprobado({ transaction: { status_key: 'rejected', status: 'Rechazada' } }), false);
+    assert.equal(s.pagoAprobado({}), false);
+});
+
+test('finDeCiclo da el cobro de la próxima renovación más el margen, y sin él, el día de ends_at a las 19:00 más el margen', () => {
+    const conProximo = { next_charge: { charge_scheduled_at: '2026-10-07T19:00:00-05:00' } };
+    assert.equal(s.finDeCiclo(conProximo).toISOString(), '2026-10-08T06:00:00.000Z'); // 19:00 COL + 6 h
+    const soloFin = { ends_at: '2026-10-07 00:00:00', ends_at_iso: '2026-10-07T00:00:00-05:00' };
+    assert.equal(s.finDeCiclo(soloFin).toISOString(), '2026-10-08T06:00:00.000Z');
+    assert.equal(s.finDeCiclo({ ends_at: '2026-10-07 00:00:00' }).toISOString(), '2026-10-08T06:00:00.000Z');
+    assert.equal(s.finDeCiclo({}), null);
+});
+
+test('referenciaDeCiclo es una por suscripción y ciclo', () => {
+    const a = { id: 'u1', ends_at: '2026-10-07 00:00:00' };
+    const b = { id: 'u1', ends_at: '2026-11-07 00:00:00' };
+    assert.equal(s.referenciaDeCiclo(a, {}), 'sub:u1:2026-10-07');
+    assert.notEqual(s.referenciaDeCiclo(a, {}), s.referenciaDeCiclo(b, {}));
+});
+
+// ===== Flujo del webhook con una base de datos en memoria =====
+
+function baseFalsa({ negocios = [], enlaces = [], intentos = [] } = {}) {
+    const estado = { eventos: new Map(), enlaces: new Map(enlaces.map((e) => [e.efipay_sub_id, { ...e }])), llamadas: [], facturas: new Set() };
+    const original = db.execute;
+    db.execute = async (sql, params = []) => {
+        estado.llamadas.push({ sql: sql.replace(/\s+/g, ' ').trim(), params });
+        if (sql.includes('SELECT resultado FROM eventos_efipay')) {
+            const e = estado.eventos.get(params[0]);
+            return [e ? [e] : []];
+        }
+        if (sql.includes('INSERT INTO eventos_efipay')) {
+            estado.eventos.set(params[0], { resultado: params[4], negocio_id: params[3] });
+            return [{ affectedRows: 1 }];
+        }
+        if (sql.includes('SELECT negocio_id, estado FROM suscripciones_efipay')) {
+            const e = estado.enlaces.get(params[0]);
+            return [e ? [e] : []];
+        }
+        if (sql.includes('FROM negocios WHERE LOWER(email_dueno)')) {
+            return [negocios.filter((n) => n.email.toLowerCase() === params[0]).map((n) => ({ id: n.id }))];
+        }
+        if (sql.includes('FROM pagos_efipay') && sql.includes('SELECT DISTINCT')) return [intentos.map((id) => ({ negocio_id: id }))];
+        if (sql.includes('SELECT efipay_sub_id FROM suscripciones_efipay')) {
+            return [[...estado.enlaces.values()].filter((e) => e.negocio_id === params[0] && e.efipay_sub_id !== params[1] && e.estado === 'activa')];
+        }
+        if (sql.includes('INSERT INTO suscripciones_efipay')) {
+            estado.enlaces.set(params[0], { efipay_sub_id: params[0], negocio_id: params[1], estado: 'activa', plan: params[2] });
+            return [{ affectedRows: 1 }];
+        }
+        if (sql.includes("UPDATE suscripciones_efipay SET estado = 'reemplazada'")) {
+            estado.enlaces.get(params[0]).estado = 'reemplazada';
+            return [{ affectedRows: 1 }];
+        }
+        if (sql.includes('SELECT id FROM invoices')) return [estado.facturas.has(params[1]) ? [{ id: 1 }] : []];
+        return [{ affectedRows: 1 }];
+    };
+    return { estado, restaurar: () => { db.execute = original; } };
+}
+
+const SUB = (extra = {}) => ({
+    id: 'sub-1',
+    ends_at: '2026-10-07 00:00:00',
+    ends_at_iso: '2026-10-07T00:00:00-05:00',
+    plan: { id: PLANS.emprendedor.efipayPlanId },
+    subscriber: { email: 'Ana@Correo.com' },
+    ...extra,
+});
+const EVENTO = (clave, sub = SUB(), extra = {}) => ({
+    meta: { event_id: `ev-${clave}-${Math.random()}`, event_type: `subscription.${clave}` },
+    subscription: sub,
+    status: { key: clave },
+    ...extra,
+});
+const COBRO_OK = { transaction: { transaction_id: 90210, status_key: 'approved' } };
+
+test('un primer cobro aprobado enlaza la suscripción por correo y activa el plan hasta el fin del ciclo', async () => {
+    const { estado, restaurar } = baseFalsa({ negocios: [{ id: 7, email: 'ana@correo.com' }] });
+    const original = billing.activarPlan;
+    const activaciones = [];
+    billing.activarPlan = async (...args) => { activaciones.push(args); return {}; };
+    try {
+        const r = await s.procesarEvento(EVENTO('new', SUB(), COBRO_OK));
+        assert.equal(r.resultado, 'activado');
+        assert.equal(activaciones.length, 1);
+        const [negocioId, plan, opciones] = activaciones[0];
+        assert.equal(negocioId, 7);
+        assert.equal(plan, 'emprendedor');
+        assert.equal(opciones.metodo, 'efipay');
+        assert.equal(opciones.referenciaPago, 'sub:sub-1:2026-10-07');
+        assert.equal(opciones.fin.toISOString(), '2026-10-08T06:00:00.000Z');
+        assert.equal(estado.enlaces.get('sub-1').negocio_id, 7);
+    } finally { billing.activarPlan = original; restaurar(); }
+});
+
+test('el mismo aviso repetido por Efipay no activa el plan dos veces', async () => {
+    const { restaurar } = baseFalsa({ negocios: [{ id: 7, email: 'ana@correo.com' }] });
+    const original = billing.activarPlan;
+    let n = 0;
+    billing.activarPlan = async () => { n += 1; return {}; };
+    try {
+        const evento = EVENTO('new', SUB(), COBRO_OK);
+        assert.equal((await s.procesarEvento(evento)).resultado, 'activado');
+        assert.equal((await s.procesarEvento(evento)).duplicado, true);
+        assert.equal(n, 1);
+    } finally { billing.activarPlan = original; restaurar(); }
+});
+
+test('una renovación de una suscripción ya enlazada extiende el plan', async () => {
+    const { restaurar } = baseFalsa({ enlaces: [{ efipay_sub_id: 'sub-1', negocio_id: 7, estado: 'activa' }] });
+    const original = billing.activarPlan;
+    const activaciones = [];
+    billing.activarPlan = async (...args) => { activaciones.push(args); return {}; };
+    try {
+        // Sin correo que coincida: lo que manda es el enlace ya guardado.
+        const sub = SUB({ ends_at: '2026-11-07 00:00:00', ends_at_iso: '2026-11-07T00:00:00-05:00', subscriber: { email: 'otro@correo.com' } });
+        const r = await s.procesarEvento(EVENTO('renew', sub, COBRO_OK));
+        assert.equal(r.resultado, 'activado');
+        assert.equal(activaciones[0][0], 7);
+        assert.equal(activaciones[0][2].referenciaPago, 'sub:sub-1:2026-11-07');
+    } finally { billing.activarPlan = original; restaurar(); }
+});
+
+test('un cobro rechazado no activa nada', async () => {
+    const { restaurar } = baseFalsa({ negocios: [{ id: 7, email: 'ana@correo.com' }] });
+    const original = billing.activarPlan;
+    let n = 0;
+    billing.activarPlan = async () => { n += 1; return {}; };
+    try {
+        const r = await s.procesarEvento(EVENTO('new', SUB(), { transaction: { status_key: 'rejected' } }));
+        assert.equal(r.resultado, 'sin_cobro');
+        assert.equal(n, 0);
+    } finally { billing.activarPlan = original; restaurar(); }
+});
+
+test('sin correo ni intento que coincidan, el aviso se guarda sin tocar ningún negocio', async () => {
+    const { estado, restaurar } = baseFalsa({ negocios: [{ id: 7, email: 'ana@correo.com' }] });
+    const original = billing.activarPlan;
+    let n = 0;
+    billing.activarPlan = async () => { n += 1; return {}; };
+    try {
+        const r = await s.procesarEvento(EVENTO('new', SUB({ subscriber: { email: 'desconocido@correo.com' } }), COBRO_OK));
+        assert.equal(r.ignorado, 'sin negocio');
+        assert.equal(n, 0);
+        assert.ok([...estado.eventos.values()].some((e) => e.resultado === 'sin_negocio'));
+    } finally { billing.activarPlan = original; restaurar(); }
+});
+
+test('si el correo no coincide pero un solo negocio pidió ese plan hace poco, es ese', async () => {
+    const { restaurar } = baseFalsa({ negocios: [], intentos: [9] });
+    const original = billing.activarPlan;
+    const activaciones = [];
+    billing.activarPlan = async (...args) => { activaciones.push(args); return {}; };
+    try {
+        const r = await s.procesarEvento(EVENTO('new', SUB({ subscriber: { email: 'otro@correo.com' } }), COBRO_OK));
+        assert.equal(r.resultado, 'activado');
+        assert.equal(activaciones[0][0], 9);
+    } finally { billing.activarPlan = original; restaurar(); }
+});
+
+test('un plan de Efipay que no conocemos se guarda y no activa nada', async () => {
+    const { estado, restaurar } = baseFalsa({ negocios: [{ id: 7, email: 'ana@correo.com' }] });
+    try {
+        const r = await s.procesarEvento(EVENTO('new', SUB({ plan: { id: 'uuid-de-otro-plan' } }), COBRO_OK));
+        assert.equal(r.ignorado, 'plan desconocido');
+        assert.ok([...estado.eventos.values()].some((e) => e.resultado === 'plan_desconocido'));
+    } finally { restaurar(); }
+});
+
+test('el corte (finished) deja el negocio sin renovación y sin acceso desde ya', async () => {
+    const { estado, restaurar } = baseFalsa({ enlaces: [{ efipay_sub_id: 'sub-1', negocio_id: 7, estado: 'activa' }] });
+    try {
+        const r = await s.procesarEvento(EVENTO('finished'));
+        assert.equal(r.resultado, 'cortado');
+        const corte = estado.llamadas.find((c) => c.sql.startsWith('UPDATE negocios SET suscripcion_activa = 0, suscripcion_fin = LEAST'));
+        assert.ok(corte, 'debe cortar el acceso del negocio');
+        assert.deepEqual(corte.params, [7]);
+    } finally { restaurar(); }
+});
+
+test('los avisos de una suscripción reemplazada (subió de plan) no tocan el plan nuevo', async () => {
+    const { estado, restaurar } = baseFalsa({ enlaces: [{ efipay_sub_id: 'sub-1', negocio_id: 7, estado: 'reemplazada' }] });
+    try {
+        for (const clave of ['canceled', 'ended', 'finished']) {
+            const r = await s.procesarEvento(EVENTO(clave));
+            assert.equal(r.resultado, 'sub_reemplazada');
+        }
+        assert.equal(estado.llamadas.some((c) => c.sql.startsWith('UPDATE negocios')), false);
+    } finally { restaurar(); }
+});
+
+test('un aviso suelto de una suscripción que nunca vimos no enlaza ni corta nada', async () => {
+    const { estado, restaurar } = baseFalsa({ negocios: [{ id: 7, email: 'ana@correo.com' }] });
+    try {
+        const r = await s.procesarEvento(EVENTO('ended'));
+        assert.equal(r.ignorado, 'suscripción sin enlazar');
+        assert.equal(estado.llamadas.some((c) => c.sql.startsWith('UPDATE negocios')), false);
+        assert.equal(estado.enlaces.size, 0);
+    } finally { restaurar(); }
+});
+
+test('el cambio de plan solo se anota: el plan del negocio cambia en la próxima renovación', async () => {
+    const { estado, restaurar } = baseFalsa({ enlaces: [{ efipay_sub_id: 'sub-1', negocio_id: 7, estado: 'activa' }] });
+    try {
+        const r = await s.procesarEvento(EVENTO('plan_changed'));
+        assert.equal(r.resultado, 'plan_registrado');
+        assert.equal(estado.llamadas.some((c) => c.sql.startsWith('UPDATE negocios')), false);
+    } finally { restaurar(); }
+});

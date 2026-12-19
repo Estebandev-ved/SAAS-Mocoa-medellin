@@ -7,8 +7,19 @@ const {
 } = require('../../config/planConfig');
 const billing = require('../services/billing');
 const universitario = require('../services/universitario');
+const efipaySuscripcion = require('../services/efipaySuscripcion');
 
 router.use(verificarAuth);
+
+// Efipay cobra solo cada mes: lo que se cambie aquí (cancelar, bajar de plan) también hay que cambiarlo allá,
+// y si Efipay falla no se debe fingir que quedó hecho (seguiría cobrando).
+function errorDePasarela(res, err, accion) {
+    console.error(`[Suscripcion] Efipay no pudo ${accion}:`, err.response?.data ? JSON.stringify(err.response.data).slice(0, 400) : err.message);
+    return res.status(502).json({
+        error: 'No pudimos avisarle el cambio a la pasarela de pagos, así que no lo aplicamos para que tu cobro no quede distinto. Intenta de nuevo en unos minutos o escríbenos.',
+        codigo: 'EFIPAY_SUSCRIPCION',
+    });
+}
 
 const COLUMNAS_NEGOCIO = `plan, plan_pendiente, suscripcion_activa, suscripcion_inicio, suscripcion_fin,
                           trial_hasta, trial_inicio, stripe_customer_id`;
@@ -237,6 +248,15 @@ router.post('/downgrade', async (req, res) => {
             });
         }
 
+        // Con cobro recurrente de Efipay, la próxima renovación debe salir ya al precio del plan nuevo.
+        if (hayCicloPagado) {
+            try {
+                await efipaySuscripcion.cambiarPlanProximaRenovacion(req.negocioId, plan);
+            } catch (err) {
+                return errorDePasarela(res, err, 'cambiar el plan de la suscripción');
+            }
+        }
+
         if (!hayCicloPagado) {
             // Prueba gratis o cuenta sin ciclo pagado: no hay nada que esperar.
             await db.execute('UPDATE negocios SET plan = ?, plan_pendiente = NULL WHERE id = ?', [plan, req.negocioId]);
@@ -272,6 +292,15 @@ router.post('/downgrade', async (req, res) => {
 // POST /api/suscripcion/downgrade/cancelar - Arrepentirse de un cambio programado
 router.post('/downgrade/cancelar', async (req, res) => {
     try {
+        const n = await cargarNegocio(req.negocioId);
+        // Efipay ya tiene el plan menor para la próxima renovación: hay que devolverlo al plan actual.
+        if (n?.plan_pendiente) {
+            try {
+                await efipaySuscripcion.cambiarPlanProximaRenovacion(req.negocioId, n.plan);
+            } catch (err) {
+                return errorDePasarela(res, err, 'deshacer el cambio de plan');
+            }
+        }
         const [result] = await db.execute(
             'UPDATE negocios SET plan_pendiente = NULL WHERE id = ? AND plan_pendiente IS NOT NULL',
             [req.negocioId]
@@ -302,6 +331,11 @@ router.post('/cancelar', async (req, res) => {
             return res.status(400).json({ error: 'No tienes una suscripción con cobro recurrente para cancelar.' });
         }
 
+        try {
+            await efipaySuscripcion.cancelarAlFinal(req.negocioId);
+        } catch (err) {
+            return errorDePasarela(res, err, 'cancelar la suscripción');
+        }
         await billing.stripeCancelarAlFinal(req.negocioId, true);
 
         // `suscripcion_fin` no se toca: es la fecha hasta la que ya pagó y tiene acceso.
@@ -349,6 +383,17 @@ router.post('/reactivar', async (req, res) => {
             return res.status(402).json({
                 error: 'Tu período terminó. Elige un plan para volver a activar tu cuenta.',
                 codigo: 'PAGO_REQUERIDO',
+            });
+        }
+
+        // Una suscripción cancelada en Efipay no se puede deshacer: hay que suscribirse de nuevo cuando termine el ciclo.
+        const ultimaEfipay = await efipaySuscripcion.ultimaSub(req.negocioId);
+        if (ultimaEfipay && ultimaEfipay.estado === 'cancelada') {
+            const hasta = n.suscripcion_fin
+                ? new Date(n.suscripcion_fin).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }) : null;
+            return res.status(409).json({
+                error: `Tu suscripción ya se canceló en la pasarela de pagos y no se puede deshacer. ${hasta ? `Conservas el acceso hasta el ${hasta}; cuando termine,` : 'Cuando termine tu ciclo,'} vuelve a suscribirte desde Mi plan.`,
+                codigo: 'RESUSCRIBIR_AL_VENCER',
             });
         }
 

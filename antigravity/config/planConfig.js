@@ -49,6 +49,7 @@ const PLANS = {
         price: 20000,
         priceUSD: 5,
         trialDays: 7,
+        efipayPlanId: '01a29007-e19e-7e28-acab-b75efe534c33',
         requiereCorreoUniversitario: true,
         features: { ...FEATURES_SOLO_CAJA },
         automations: [],
@@ -62,6 +63,7 @@ const PLANS = {
         price: 30000,
         priceUSD: 7,
         trialDays: 7,
+        efipayPlanId: '01a29003-a68d-7049-923c-78be06abd62a',
         // Este plan vende solo la "caja" (app aparte), no el bot de WhatsApp.
         features: { ...FEATURES_SOLO_CAJA },
         automations: [],
@@ -75,6 +77,7 @@ const PLANS = {
         price: 89000,
         priceUSD: 22,
         trialDays: 7,
+        efipayPlanId: '01a29009-7c6a-7a45-b3ba-4099c70b87c6',
         features: {
             // Límites
             maxMessages: 1000,
@@ -125,6 +128,7 @@ const PLANS = {
         price: 189000,
         priceUSD: 47,
         trialDays: 7,
+        efipayPlanId: '01a2900a-4b98-7272-8f7f-a48cbcaa7d91',
         features: {
             // Límites
             maxMessages: 5000,
@@ -175,6 +179,7 @@ const PLANS = {
         price: 449000,
         priceUSD: 110,
         trialDays: 7,
+        efipayPlanId: '01a2900a-e368-7c6e-ba92-edf7a98c12ec',
         features: {
             // Límites (todo ilimitado)
             maxMessages: -1,
@@ -219,6 +224,15 @@ const PLANS = {
 };
 
 const PLAN_ORDER = ['universitario', 'emprendedor', 'starter', 'professional', 'enterprise'];
+
+// Cada plan tiene su gemelo en Efipay (Suscripciones → Planes, ambiente Producción, cobro mensual).
+// `efipayPlanId` es el UUID de ese plan: con él se arma el enlace de pago y se reconoce el plan en el webhook.
+// El precio de Efipay tiene que coincidir con `price` de arriba: quien cobra es Efipay.
+function getPlanPorEfipayId(efipayPlanId) {
+    if (!efipayPlanId) return null;
+    const id = String(efipayPlanId).toLowerCase();
+    return PLAN_ORDER.map((p) => PLANS[p]).find((p) => p.efipayPlanId && p.efipayPlanId.toLowerCase() === id) || null;
+}
 
 // Planes que exigen algo más que pagar (hoy: el correo de la universidad verificado).
 function requiereCorreoUniversitario(planId) {
@@ -362,6 +376,7 @@ module.exports = {
     FEATURE_LABELS,
     LIMIT_LABELS,
     getPlan,
+    getPlanPorEfipayId,
     getPlanPrice,
     getPlanFeatures,
     hasFeature,
