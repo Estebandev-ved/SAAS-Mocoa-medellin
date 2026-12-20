@@ -312,7 +312,62 @@ async function leerVentasDeCaja(negocio, query, { env = process.env, ahora = () 
     };
 }
 
+// A qué cuenta de Antigravity corresponde un negocio de la caja: lo contrario de negocioEnCaja.
+// Devuelve { sql, valor } para buscar la fila del negocio, o null si ningún negocio de Antigravity cae allí.
+function cuentaDeNegocioCaja(negocioCaja, env) {
+    const { porEmail, porId } = parsearEnlaces(env.CAJA_ENLACES);
+    for (const [id, destino] of porId) if (destino === negocioCaja) return { columna: 'id', valor: id };
+    for (const [email, destino] of porEmail) if (destino === negocioCaja) return { columna: 'email_dueno', valor: email };
+    const crudo = String(env.CAJA_NEGOCIO_RESERVADO ?? '').trim();
+    const reservado = /^\d+$/.test(crudo) ? Number(crudo) : NEGOCIO_RESERVADO_POR_DEFECTO;
+    // Sin enlace, el negocio N de la caja es la cuenta N; pero esa cuenta no puede estar enlazada a otro negocio ni ser la reservada.
+    if (negocioCaja === reservado || porId.has(negocioCaja)) return null;
+    return { columna: 'id', valor: negocioCaja };
+}
+
+// La caja pregunta si el negocio sigue al día cuando entra un TRABAJADOR con PIN (su token es de la propia caja y no
+// lleva el estado del plan; sin esta consulta, si el dueño deja de pagar su equipo seguiría vendiendo).
+// La caja firma un token de 5 minutos con la misma CAJA_JWT_SECRET: iss "caja", aud "antigravity", negocio_id.
+// Solo devuelve el estado y la fecha, nada más del negocio.
+function crearEstadoNegocioHandler({ pool = db, env = process.env, ahora = () => new Date() } = {}) {
+    return async function estadoDeUnNegocio(req, res) {
+        try {
+            const secreto = env.CAJA_JWT_SECRET;
+            if (!secreto) return res.status(503).json({ error: 'La caja no está configurada en este servidor', codigo: 'CAJA_NO_CONFIGURADA' });
+
+            const cabecera = String(req.headers?.authorization || '');
+            const token = cabecera.startsWith('Bearer ') ? cabecera.slice(7).trim() : '';
+            let claims;
+            try {
+                claims = jwt.verify(token, secreto, { algorithms: ['HS256'], issuer: 'caja', audience: 'antigravity' });
+            } catch {
+                return res.status(401).json({ error: 'Token inválido', codigo: 'TOKEN_INVALIDO' });
+            }
+
+            const negocioCaja = Number(claims.negocio_id);
+            if (!Number.isInteger(negocioCaja) || negocioCaja <= 0) {
+                return res.status(400).json({ error: 'Falta el negocio', codigo: 'NEGOCIO_INVALIDO' });
+            }
+            const cuenta = cuentaDeNegocioCaja(negocioCaja, env);
+            if (!cuenta) return res.status(404).json({ error: 'Negocio no encontrado', codigo: 'NEGOCIO_NO_EXISTE' });
+
+            const [rows] = await pool.execute(
+                `SELECT suscripcion_activa, suscripcion_inicio, suscripcion_fin, trial_hasta
+                 FROM negocios WHERE ${cuenta.columna} = ? LIMIT 1`,
+                [cuenta.valor]
+            );
+            if (!rows[0]) return res.status(404).json({ error: 'Negocio no encontrado', codigo: 'NEGOCIO_NO_EXISTE' });
+
+            res.json(estadoParaCaja(rows[0], ahora()));
+        } catch (error) {
+            console.error('[Caja] Error consultando el estado de un negocio:', error.message);
+            res.status(500).json({ error: 'Error al consultar el estado' });
+        }
+    };
+}
+
 router.post('/token', verificarAuth, injectTenantId, crearTokenHandler());
+router.get('/estado-negocio', crearEstadoNegocioHandler());
 router.get('/analiticas', verificarAuth, injectTenantId, crearAnaliticasHandler());
 router.get('/hoy', verificarAuth, injectTenantId, crearHoyHandler());
 
@@ -320,6 +375,8 @@ module.exports = router;
 module.exports.crearTokenHandler = crearTokenHandler;
 module.exports.crearAnaliticasHandler = crearAnaliticasHandler;
 module.exports.crearHoyHandler = crearHoyHandler;
+module.exports.crearEstadoNegocioHandler = crearEstadoNegocioHandler;
+module.exports.cuentaDeNegocioCaja = cuentaDeNegocioCaja;
 module.exports.resumenDeHoy = resumenDeHoy;
 module.exports.rangoDe = rangoDe;
 module.exports.estadoParaCaja = estadoParaCaja;

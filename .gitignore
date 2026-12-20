@@ -74,3 +74,8 @@ nul
 
 # La carpeta de componentes React sí se versiona (no son credenciales de WhatsApp)
 !antigravity/frontend/src/components/auth/
+
+# Respaldos de la base de datos: traen datos reales de negocios y clientes, nunca van al repositorio
+antigravity/backups/
+*.sql.bak
+backup-*.sql
