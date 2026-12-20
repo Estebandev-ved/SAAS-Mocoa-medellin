@@ -22,6 +22,9 @@ function NotaDePago({ modo, reiniciaCiclo }) {
           <span>Se cobra hoy y <strong>cada mes con la misma tarjeta</strong>, hasta que canceles. Cancelas cuando quieras desde Mi plan y conservas el mes pagado.</span>
         </li>
         <li className="flex gap-2"><Check size={16} className="text-success mt-0.5 shrink-0" aria-hidden="true" />
+          <span>El servicio empieza apenas se confirma el pago. Al pagar aceptas los <a href="/terminos" target="_blank" rel="noopener noreferrer" className="underline">términos</a>: los pagos no son reembolsables, salvo cobros duplicados, no autorizados o fallas nuestras.</span>
+        </li>
+        <li className="flex gap-2"><Check size={16} className="text-success mt-0.5 shrink-0" aria-hidden="true" />
           <span>{reiniciaCiclo ? 'Tu mes se cuenta desde hoy con este pago.' : 'Tu plan se activa en cuanto Efipay confirma el pago.'}</span>
         </li>
       </ul>

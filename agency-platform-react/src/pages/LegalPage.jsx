@@ -128,10 +128,22 @@ export default function LegalPage() {
           <P>
             La suscripción que pagas a Antigravity por usar la plataforma es un cobro aparte, gestionado por
             nuestro proveedor de pagos (Efipay). Antes de pagar ves el plan y el valor exacto en pesos colombianos.
-            El pago cubre un periodo de servicio y no se renueva automáticamente: al terminar el periodo el plan pasa a vencido y
-            tú decides si pagas de nuevo. Si compraste a distancia y tienes derecho de retracto según la Ley 1480 de 2011,
-            puedes ejercerlo escribiéndonos dentro de los 5 días hábiles siguientes a la compra, siempre que no hayas
-            usado el servicio de forma sustancial.
+            La suscripción es <strong>mensual y se renueva automáticamente</strong>: al pagar autorizas que se cobre el
+            mismo valor cada mes, con el mismo medio de pago, hasta que la canceles. Puedes cancelar cuando quieras desde
+            Suscripción; no se te vuelve a cobrar y conservas el acceso hasta el final del periodo ya pagado. Si un cobro
+            falla, el plan pasa a vencido al terminar el periodo y puedes pagar de nuevo cuando quieras.
+          </P>
+          <P>
+            <strong>Pagos y devoluciones.</strong> Antes de pagar tienes una prueba gratis de 7 días para conocer el
+            servicio. Como el servicio empieza a prestarse apenas se confirma el pago, con tu aceptación, los pagos{' '}
+            <strong>no son reembolsables</strong> y no devolvemos el tiempo no usado del periodo ya pagado si cancelas
+            antes de que termine. Esto no limita los derechos que la ley no permite renunciar: revisamos y devolvemos
+            (a) un cobro duplicado o por un valor equivocado, (b) un cobro que no autorizaste, que además puedes
+            reclamar ante tu banco o ante Efipay como reversión de pago (Ley 1480 de 2011, art. 51), y (c) el periodo en
+            que el servicio no estuvo disponible por una falla nuestra. También puedes ejercer el derecho de retracto de
+            la Ley 1480 de 2011 si te corresponde, escribiéndonos dentro de los 5 días hábiles siguientes a la compra;
+            la ley lo exceptúa cuando el servicio ya empezó a prestarse con tu acuerdo. Escríbenos a nuestro canal de
+            contacto y te respondemos en máximo 15 días hábiles.
           </P>
 
           <H2 id="domicilios">5. Domicilios y domiciliarios</H2>
@@ -253,8 +265,11 @@ export default function LegalPage() {
 
           <H2 id="cuenta-fin">11. Cancelación y cierre de cuenta</H2>
           <P>
-            Puedes cancelar tu suscripción cuando quieras desde Suscripción, sin penalidad; sigues teniendo acceso
-            hasta el final del periodo ya pagado. Podemos suspender una cuenta que use el bot para actividades
+            Puedes cancelar tu suscripción cuando quieras desde Suscripción, sin penalidad; no se te vuelve a cobrar y
+            sigues teniendo acceso hasta el final del periodo ya pagado, sin reembolso del tiempo restante (ver la
+            sección 4). Una suscripción cancelada no se reactiva: al terminar el periodo puedes pagar de nuevo.
+            Puedes pedir que eliminemos tu cuenta y tus datos escribiéndonos al canal de contacto (Ley 1581 de 2012);
+            conservaremos solo lo que la ley nos obligue a guardar, como los registros de pago. Podemos suspender una cuenta que use el bot para actividades
             ilegales, spam masivo no solicitado, o que incumpla estos términos, avisando por correo cuando sea
             posible.
           </P>

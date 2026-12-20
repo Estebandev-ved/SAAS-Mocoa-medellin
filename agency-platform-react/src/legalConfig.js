@@ -10,5 +10,5 @@ export const EMPRESA = {
   telefono: '',        // Opcional
 };
 
-export const LEGAL_VERSION = '2026-10-11';
-export const LEGAL_FECHA_TEXTO = '11 de octubre de 2026';
+export const LEGAL_VERSION = '2026-12-20';
+export const LEGAL_FECHA_TEXTO = '20 de diciembre de 2026';
