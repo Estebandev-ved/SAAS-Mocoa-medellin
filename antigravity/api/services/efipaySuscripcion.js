@@ -268,8 +268,48 @@ async function aplicarReintento(ctx) {
         [hasta, hasta, negocioId]
     );
     console.log(`[Efipay] Cobro fallido, en gracia hasta ${hasta.toISOString()}: negocio ${negocioId}`);
+    try {
+        await avisos.cobroFallido(negocioId, graciaHasta);
+    } catch (err) {
+        // El aviso es un extra: si falla, el webhook igual se procesó bien (si devolviera error, Efipay lo reenviaría).
+        console.error(`[Efipay] No se pudo avisar del cobro fallido (negocio ${negocioId}):`, err.code || err.message);
+    }
     return 'en_gracia';
 }
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Le dice al dueño que no se pudo cobrar (correo + WhatsApp + panel), una sola vez por periodo de gracia.
+// Efipay reintenta solo; el aviso es para que revise su tarjeta antes de que se acabe la gracia.
+async function avisarCobroFallido(negocioId, graciaHasta) {
+    const { yaSeNotifico, registrarNotificacion, enviarWhatsApp } = require('./automationsService');
+    const { enviarCorreo } = require('./correo');
+
+    const [rows] = await db.execute('SELECT nombre, email_dueno, whatsapp FROM negocios WHERE id = ?', [negocioId]);
+    const n = rows[0];
+    if (!n) return false;
+
+    const ref = `cobro-${negocioId}-${graciaHasta.toISOString().slice(0, 10)}`;
+    if (await yaSeNotifico(negocioId, 'cobro_fallido', ref)) return false;
+
+    const url = `${(process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '')}/suscripcion`;
+    const limite = graciaHasta.toLocaleDateString('es-CO', { day: 'numeric', month: 'long', timeZone: 'America/Bogota' });
+    const titulo = 'No pudimos cobrar tu suscripción';
+    const texto = `Hola ${n.nombre || ''}`.trim() + `, no se pudo cobrar tu plan. Revisa que tu tarjeta esté vigente y tenga saldo: Efipay vuelve a intentarlo solo hasta el ${limite}. Si no se logra, tu cuenta quedará en pausa.`;
+    const html = `<div style="font-family:system-ui,Arial,sans-serif;max-width:520px;margin:auto;padding:24px;color:#111">`
+        + `<h2 style="margin:0 0 12px">${esc(titulo)}</h2><p style="line-height:1.5">${esc(texto)}</p>`
+        + `<p><a href="${esc(url)}" style="display:inline-block;background:#E53935;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">Ver mi suscripción</a></p></div>`;
+
+    const correo = await enviarCorreo({ para: n.email_dueno, asunto: titulo, texto: `${texto}\n\n${url}`, html });
+    const whatsapp = n.whatsapp ? await enviarWhatsApp(negocioId, n.whatsapp, `⚠️ ${texto}\n${url}`) : false;
+    await registrarNotificacion(negocioId, 'cobro_fallido', titulo, texto, ref, {
+        gracia_hasta: graciaHasta.toISOString(), enviado_correo: !!correo?.ok, enviado_whatsapp: !!whatsapp,
+    });
+    return true;
+}
+
+// Se llama por `avisos.cobroFallido` para poder cambiarlo en las pruebas sin enviar nada.
+const avisos = { cobroFallido: avisarCobroFallido };
 
 // Se acabó el servicio (gracia agotada, tarjeta inservible, cancelación que llegó a su fin).
 async function aplicarCorte(ctx) {
@@ -366,6 +406,44 @@ async function procesarEvento(json) {
     return { evento: clave, resultado };
 }
 
+// El administrador enlaza a mano una suscripción cuyos avisos quedaron como `sin_negocio` (el suscriptor pagó con otro
+// correo y no había un intento de pago reciente) y se vuelven a procesar sus avisos guardados, en el orden en que llegaron.
+async function asignarSuscripcion(efipaySubId, negocioId) {
+    const subId = String(efipaySubId || '').trim();
+    const idNegocio = Number(negocioId);
+    if (!subId || !Number.isInteger(idNegocio) || idNegocio <= 0) {
+        const e = new Error('Faltan la suscripción o el negocio'); e.status = 400; throw e;
+    }
+    const [[negocio]] = await db.execute("SELECT id FROM negocios WHERE id = ? AND rol = 'negocio'", [idNegocio]);
+    if (!negocio) { const e = new Error('Ese negocio no existe'); e.status = 404; throw e; }
+
+    const [pendientes] = await db.execute(
+        "SELECT cuerpo FROM eventos_efipay WHERE efipay_sub_id = ? AND resultado = 'sin_negocio' AND cuerpo IS NOT NULL ORDER BY id ASC",
+        [subId]
+    );
+    if (!pendientes.length) { const e = new Error('Esa suscripción no tiene avisos pendientes de asignar'); e.status = 404; throw e; }
+
+    const eventos = [];
+    for (const p of pendientes) {
+        try { eventos.push(JSON.parse(p.cuerpo)); } catch { /* cuerpo cortado: no se puede reprocesar */ }
+    }
+    if (!eventos.length) { const e = new Error('Los avisos guardados están incompletos: asígnalo desde el panel de Efipay'); e.status = 422; throw e; }
+    const primero = eventos[0];
+    const planData = getPlanPorEfipayId(primero.subscription?.plan?.id);
+    if (!planData) { const e = new Error('El plan de esa suscripción no se reconoce'); e.status = 400; throw e; }
+
+    const [[ya]] = await db.execute('SELECT negocio_id FROM suscripciones_efipay WHERE efipay_sub_id = ?', [subId]);
+    if (ya && Number(ya.negocio_id) !== idNegocio) {
+        const e = new Error('Esa suscripción ya está enlazada a otro negocio'); e.status = 409; throw e;
+    }
+    await vincular(idNegocio, primero.subscription, planData.id);
+
+    const resultados = [];
+    for (const ev of eventos) resultados.push(await procesarEvento(ev));
+    console.log(`[Efipay] Suscripción ${subId} asignada a mano al negocio ${idNegocio} (${eventos.length} avisos reprocesados)`);
+    return { negocio_id: idNegocio, reprocesados: eventos.length, resultados };
+}
+
 // Lo llama efipay.manejarWebhook ya con la firma verificada.
 async function manejarEvento(json, res) {
     try {
@@ -429,6 +507,9 @@ async function verificarSuscripciones(negocioId) {
 }
 
 module.exports = {
+    asignarSuscripcion,
+    avisos,
+    avisarCobroFallido,
     esEventoSuscripcion,
     claveDeEvento,
     pagoAprobado,

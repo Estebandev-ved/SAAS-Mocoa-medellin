@@ -1,6 +1,6 @@
-// Avisos automáticos de renovación. El pago es único por ciclo (Efipay por redirección, sin cobro
-// recurrente), así que el ingreso mensual depende de que el dueño vuelva a pagar: estos avisos son
-// lo que lo hace "automático". Etapas por cada ciclo (cada una se manda UNA sola vez):
+// Avisos automáticos de renovación. Quien paga con una suscripción de Efipay se renueva solo (no recibe los
+// avisos previos «faltan N días»); para el resto —pago único, prueba gratis— estos avisos son lo que lo hace
+// "automático". Etapas por cada ciclo (cada una se manda UNA sola vez):
 //   faltan_3  quedan 2 o 3 días     faltan_1  queda 1 día
 //   vencio    venció hace menos de 3 días     ultimo  venció hace 3 a 6 días (último aviso)
 // Canales: correo (llega aunque el negocio no tenga bot, como la Caja), WhatsApp del negocio (si está
@@ -77,6 +77,18 @@ function construirAviso({ nombre, etapa, dias, esPrueba }, url) {
 
 let avisoSmtpDado = false;
 
+// Negocios con una suscripción de Efipay viva: su plan se cobra solo cada mes, así que el «vence en 3 días, renueva»
+// sería falso y molesto. Sí reciben los avisos de «venció» (si el cobro falló) y el de cobro fallido (efipaySuscripcion).
+async function conRenovacionAutomatica(db) {
+    try {
+        const [filas] = await db.execute("SELECT DISTINCT negocio_id FROM suscripciones_efipay WHERE estado = 'activa'");
+        return new Set(filas.map((f) => Number(f.negocio_id)));
+    } catch (error) {
+        if (error.code !== 'ER_NO_SUCH_TABLE') console.warn('[Renovación] No se pudo leer suscripciones_efipay:', error.code || error.message);
+        return new Set();
+    }
+}
+
 // Todo lo externo llega por `deps` para poder probarlo sin base de datos ni envíos reales.
 async function revisarRenovaciones(deps) {
     const { db, yaSeNotifico, registrarNotificacion, enviarWhatsApp, enviarCorreo, urlApp, ahora = () => new Date() } = deps;
@@ -85,11 +97,14 @@ async function revisarRenovaciones(deps) {
          FROM negocios WHERE activo = 1 AND rol = 'negocio'`
     );
     const resumen = { revisados: negocios.length, avisados: 0 };
+    const automaticos = await conRenovacionAutomatica(db);
 
     for (const n of negocios) {
         try {
             const aviso = etapaDeAviso(n, ahora());
             if (!aviso) continue;
+            const previo = aviso.etapa === 'faltan_3' || aviso.etapa === 'faltan_1';
+            if (previo && !aviso.esPrueba && automaticos.has(Number(n.id))) continue;
             const ref = refAviso(n.id, aviso.fin, aviso.etapa);
             if (await yaSeNotifico(n.id, 'renovacion_plan', ref)) continue;
 

@@ -1566,6 +1566,133 @@ function GoogleCard() {
   );
 }
 
+const TABLAS_DATOS = [
+  { id: 'clientes', label: 'Clientes' },
+  { id: 'productos', label: 'Productos' },
+  { id: 'pedidos', label: 'Pedidos' },
+  { id: 'conversaciones', label: 'Conversaciones' },
+  { id: 'mensajes', label: 'Mensajes' },
+];
+
+// Derechos del titular (Ley 1581 de 2012): llevarse una copia de sus datos y pedir que se eliminen.
+function MisDatosCard() {
+  const [bajando, setBajando] = useState(null);
+  const [abierto, setAbierto] = useState(false);
+  const [password, setPassword] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const [pedida, setPedida] = useState(false);
+  const [toast, setToast] = useState(null);
+
+  const descargar = async (tabla) => {
+    setBajando(tabla.id);
+    try {
+      const { data } = await api.get(`/backup/export/${tabla.id}`, { responseType: 'blob' });
+      const url = URL.createObjectURL(data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${tabla.id}_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setToast({ type: 'error', message: `No pudimos descargar ${tabla.label.toLowerCase()}. Intenta de nuevo.` });
+    } finally {
+      setBajando(null);
+    }
+  };
+
+  const pedirEliminacion = async (e) => {
+    e.preventDefault();
+    setEnviando(true);
+    try {
+      const { data } = await api.post('/business/solicitar-eliminacion', { password });
+      setToast({ type: 'success', message: data?.mensaje || 'Recibimos tu solicitud.' });
+      setPedida(true);
+      setAbierto(false);
+      setPassword('');
+    } catch (err) {
+      setToast({ type: 'error', message: err.response?.data?.error || 'No pudimos registrar tu solicitud.' });
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  return (
+    <GlassCard>
+      {toast && <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
+      <h3 className="font-head text-xl text-text mb-2 flex items-center gap-3">
+        <Download className="w-5 h-5 text-accent" />
+        Tus datos
+      </h3>
+      <p className="text-sm font-body text-muted mb-5">
+        Descarga una copia de lo que tienes en Antigravity (archivos CSV que abres en Excel).
+      </p>
+      <div className="flex flex-wrap gap-2 mb-8">
+        {TABLAS_DATOS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => descargar(t)}
+            disabled={bajando === t.id}
+            className="flex items-center gap-2 px-4 h-10 rounded-xl border border-border text-sm font-semibold text-text hover:border-accent transition-colors disabled:opacity-50"
+          >
+            {bajando === t.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <h4 className="font-head text-base text-text mb-2">Eliminar mi cuenta</h4>
+      <p className="text-sm font-body text-muted mb-4">
+        Puedes pedir que eliminemos tu cuenta y tus datos. Lo revisamos y lo hacemos en máximo 15 días hábiles; solo
+        conservamos lo que la ley nos obliga a guardar, como los registros de pago. Si tienes una suscripción, se cancela
+        antes. No se devuelve el tiempo que quede del periodo pagado.
+      </p>
+      {pedida ? (
+        <p className="text-sm font-semibold text-success flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4" /> Solicitud recibida. Te avisamos por correo.
+        </p>
+      ) : !abierto ? (
+        <button
+          type="button"
+          onClick={() => setAbierto(true)}
+          className="px-5 h-10 rounded-xl border border-danger/30 bg-danger/10 text-danger-text text-sm font-semibold hover:bg-danger/20 transition-colors"
+        >
+          Quiero eliminar mi cuenta
+        </button>
+      ) : (
+        <form onSubmit={pedirEliminacion} className="space-y-3 max-w-sm">
+          <FormField label="Escribe tu contraseña para confirmar" icon={Key}>
+            <InputField
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              autoComplete="current-password"
+            />
+          </FormField>
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              disabled={enviando || !password}
+              className="flex items-center gap-2 px-5 h-10 rounded-xl bg-danger text-white text-sm font-semibold disabled:opacity-50"
+            >
+              {enviando && <Loader2 className="w-4 h-4 animate-spin" />}
+              Enviar solicitud
+            </button>
+            <button
+              type="button"
+              onClick={() => { setAbierto(false); setPassword(''); }}
+              className="px-5 h-10 rounded-xl border border-border text-sm font-semibold text-text"
+            >
+              Cancelar
+            </button>
+          </div>
+        </form>
+      )}
+    </GlassCard>
+  );
+}
+
 function SeguridadTab() {
   const { logout } = useAuth();
   const navigate = useNavigate();
@@ -1723,6 +1850,8 @@ function SeguridadTab() {
       <DosFactoresCard />
 
       <GoogleCard />
+
+      <MisDatosCard />
 
       <GlassCard className="border-danger/20">
         <h3 className="font-head text-xl text-text mb-4 flex items-center gap-3">

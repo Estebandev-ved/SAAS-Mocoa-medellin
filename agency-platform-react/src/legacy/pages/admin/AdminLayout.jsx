@@ -12,6 +12,7 @@ const navItems = [
   { path: '/admin/whatsapps', icon: 'whatsapp', label: 'WhatsApps' },
   { path: '/admin/prospectos', icon: 'whatsapp', label: 'Prospectos' },
   { path: '/admin/suscripciones', icon: 'card', label: 'Suscripciones' },
+  { path: '/admin/cobros', icon: 'card', label: 'Cobros Efipay' },
   { path: '/admin/logs', icon: 'list', label: 'Logs' },
   { path: '/admin/config', icon: 'gear', label: 'Configuración' }
 ];

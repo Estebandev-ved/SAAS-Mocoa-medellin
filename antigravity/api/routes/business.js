@@ -222,6 +222,52 @@ router.put('/password', passwordResetRateLimit, async (req, res) => {
     }
 });
 
+// Pide que se elimine la cuenta y sus datos (Ley 1581 de 2012: supresión). No borra nada solo: borrar un negocio arrastra
+// pedidos, facturas y registros de pago que la ley pide conservar, así que la solicitud queda a la vista del administrador
+// (notificación del panel) y se atiende a mano en máximo 15 días hábiles. Pide la contraseña para confirmar que es el dueño.
+router.post('/solicitar-eliminacion', passwordResetRateLimit, async (req, res) => {
+    try {
+        const negocioId = req.negocio.id;
+        const password = req.body.password;
+        if (!password || typeof password !== 'string') {
+            return res.status(400).json({ error: 'Escribe tu contraseña para confirmar' });
+        }
+        const [rows] = await db.execute('SELECT nombre, email_dueno, password, rol FROM negocios WHERE id = ?', [negocioId]);
+        if (!rows[0]) return res.status(404).json({ error: 'Negocio no encontrado' });
+        if (rows[0].rol === 'admin') return res.status(403).json({ error: 'La cuenta de administrador no se elimina desde aquí' });
+        if (!(await bcrypt.compare(password, rows[0].password))) {
+            return res.status(401).json({ error: 'Contraseña incorrecta' });
+        }
+
+        const { registrarNotificacion, yaSeNotifico } = require('../services/automationsService');
+        const { enviarCorreo } = require('../services/correo');
+        const ref = `eliminacion-${negocioId}`;
+        if (await yaSeNotifico(negocioId, 'solicitud_datos', ref)) {
+            return res.json({ mensaje: 'Ya recibimos tu solicitud. La atendemos en máximo 15 días hábiles.', repetida: true });
+        }
+
+        const [admins] = await db.execute("SELECT id FROM negocios WHERE rol = 'admin' AND activo = 1");
+        const texto = `El negocio ${negocioId} (${rows[0].nombre || 'sin nombre'}, ${rows[0].email_dueno}) pidió eliminar su cuenta y sus datos. Plazo para responder: 15 días hábiles. Antes de borrar, cancela su suscripción y conserva lo que la ley obliga (registros de pago).`;
+        for (const a of admins) {
+            await registrarNotificacion(a.id, 'solicitud_datos', 'Solicitud de eliminación de cuenta', texto, `${ref}-${a.id}`, { negocio_id: negocioId });
+        }
+        // Constancia para el dueño en su propio panel: es lo que impide repetir la solicitud (arriba).
+        await registrarNotificacion(negocioId, 'solicitud_datos', 'Pediste eliminar tu cuenta', 'Recibimos tu solicitud. La atendemos en máximo 15 días hábiles y te avisamos por correo.', ref);
+        console.log(`[Business] Solicitud de eliminación de cuenta: negocio ${negocioId} (${admins.length} admin avisados)`);
+
+        enviarCorreo({
+            para: rows[0].email_dueno,
+            asunto: 'Recibimos tu solicitud de eliminar tu cuenta',
+            texto: 'Hola, recibimos tu solicitud de eliminar tu cuenta de Antigravity y tus datos. La atendemos en máximo 15 días hábiles. Si no fuiste tú, escríbenos y cambia tu contraseña ya.',
+        }).catch((e) => console.error('[Business] No se pudo enviar la constancia de eliminación:', e.message));
+
+        res.json({ mensaje: 'Recibimos tu solicitud. La atendemos en máximo 15 días hábiles y te avisamos por correo.' });
+    } catch (error) {
+        console.error('[Business] Error solicitando eliminación:', error);
+        res.status(500).json({ error: 'No pudimos registrar tu solicitud. Intenta de nuevo.' });
+    }
+});
+
 router.get('/plan', async (req, res) => {
     try {
         const negocioId = req.negocio.id;

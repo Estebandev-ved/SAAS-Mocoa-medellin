@@ -136,3 +136,25 @@ test('correo: sin SMTP o con un correo inválido no lanza error; con transporte 
     try { assert.strictEqual((await enviarCorreo({ para: 'a@x.co', asunto: 'x', texto: 'y' }, { transporte: roto })).motivo, 'error'); }
     finally { console.error = prev; }
 });
+
+test('revisarRenovaciones: quien tiene suscripción de Efipay viva no recibe el «vence en N días» (se renueva solo), pero sí si ya venció', async () => {
+    const { deps, registro } = montaje([
+        { id: 1, nombre: 'Automático', email_dueno: 'a@x.co', whatsapp: null, ...pagada(20) },   // le quedan 20 h: antes recibía aviso
+        { id: 2, nombre: 'Manual', email_dueno: 'm@x.co', whatsapp: null, ...pagada(20) },
+        { id: 3, nombre: 'Automático vencido', email_dueno: 'v@x.co', whatsapp: null, ...vencida(5) },
+    ]);
+    const negocios = await deps.db.execute();
+    deps.db = { async execute(sql) { return sql.includes('suscripciones_efipay') ? [[{ negocio_id: 1 }, { negocio_id: 3 }]] : negocios; } };
+    const r = await revisarRenovaciones(deps);
+    assert.deepStrictEqual(r, { revisados: 3, avisados: 2 });
+    assert.deepStrictEqual(registro.correos.map((c) => c.para).sort(), ['m@x.co', 'v@x.co']);
+});
+
+test('revisarRenovaciones: si la tabla de suscripciones de Efipay no existe todavía, avisa a todos como antes', async () => {
+    const { deps, registro } = montaje([{ id: 1, nombre: 'A', email_dueno: 'a@x.co', whatsapp: null, ...pagada(20) }]);
+    const negocios = await deps.db.execute();
+    deps.db = { async execute(sql) { if (sql.includes('suscripciones_efipay')) { const e = new Error('no table'); e.code = 'ER_NO_SUCH_TABLE'; throw e; } return negocios; } };
+    const r = await revisarRenovaciones(deps);
+    assert.deepStrictEqual(r, { revisados: 1, avisados: 1 });
+    assert.strictEqual(registro.correos.length, 1);
+});

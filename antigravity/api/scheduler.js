@@ -193,7 +193,8 @@ async function revisarRecuperacionPedidos() {
 
 // Avisa al dueño (correo + WhatsApp si el negocio lo tiene + notificación del panel) 3 días y 1 día
 // antes de que venza su plan o su prueba, el día que vence y como último aviso unos días después.
-// El pago es único por ciclo (sin cobro recurrente), así que esto es lo que automatiza la renovación.
+// Quien paga con suscripción de Efipay se renueva solo y no recibe los avisos previos (ver services/renovacion.js);
+// para el resto (pago único, prueba gratis) esto es lo que automatiza la renovación.
 // La lógica vive en services/renovacion.js (probada en test/unit/renovacion.test.js).
 async function revisarRenovaciones() {
     try {

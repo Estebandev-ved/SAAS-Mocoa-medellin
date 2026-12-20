@@ -545,6 +545,82 @@ router.post('/demo', async (req, res) => {
     }
 });
 
+// ===== Cobro mensual con Efipay (suscripciones_efipay / eventos_efipay) =====
+
+// Resumen para el fundador: cuántas suscripciones vivas hay, cuánto entra al mes, y los avisos que no encontraron
+// negocio (para asignarlos a mano). Si las tablas aún no existen (falta migrar), responde vacío con `sinMigrar`.
+router.get('/cobros-efipay', async (req, res) => {
+    try {
+        let suscripciones;
+        let sinNegocio;
+        let recientes;
+        try {
+            [suscripciones] = await db.execute(
+                `SELECT s.efipay_sub_id, s.negocio_id, s.plan, s.subscriber_email, s.estado, s.created_at,
+                        n.nombre AS negocio_nombre, n.email_dueno, n.suscripcion_fin
+                 FROM suscripciones_efipay s LEFT JOIN negocios n ON n.id = s.negocio_id
+                 ORDER BY s.created_at DESC LIMIT 200`
+            );
+            // El cuerpo es texto (puede venir cortado): se lee aquí y no con JSON_EXTRACT, que fallaría con un JSON roto.
+            [sinNegocio] = await db.execute(
+                `SELECT efipay_sub_id, tipo, created_at, cuerpo FROM eventos_efipay
+                 WHERE resultado = 'sin_negocio' AND efipay_sub_id IS NOT NULL ORDER BY id DESC LIMIT 200`
+            );
+            [recientes] = await db.execute(
+                `SELECT tipo, resultado, efipay_sub_id, negocio_id, created_at FROM eventos_efipay ORDER BY id DESC LIMIT 30`
+            );
+        } catch (error) {
+            if (error.code === 'ER_NO_SUCH_TABLE') {
+                return res.json({ sinMigrar: true, resumen: { activas: 0, mrr: 0, canceladas: 0, finalizadas: 0, sinNegocio: 0 }, suscripciones: [], sinNegocio: [], recientes: [] });
+            }
+            throw error;
+        }
+
+        const porSuscripcion = new Map();
+        for (const ev of sinNegocio) {
+            let cuerpo = {};
+            try { cuerpo = JSON.parse(ev.cuerpo || '{}'); } catch { /* cuerpo cortado: se muestra sin correo */ }
+            const g = porSuscripcion.get(ev.efipay_sub_id) || {
+                efipay_sub_id: ev.efipay_sub_id, avisos: 0, tipos: new Set(), desde: ev.created_at,
+                email: cuerpo.subscription?.subscriber?.email || null,
+                plan: Object.values(require('../../config/planConfig').PLANS).find((p) => p.efipayPlanId === cuerpo.subscription?.plan?.id)?.id || null,
+            };
+            g.avisos += 1;
+            g.tipos.add(ev.tipo);
+            g.email = g.email || cuerpo.subscription?.subscriber?.email || null;
+            if (new Date(ev.created_at) < new Date(g.desde)) g.desde = ev.created_at;
+            porSuscripcion.set(ev.efipay_sub_id, g);
+        }
+        sinNegocio = [...porSuscripcion.values()].map((g) => ({ ...g, tipos: [...g.tipos] }));
+
+        const activas = suscripciones.filter((s) => s.estado === 'activa');
+        const resumen = {
+            activas: activas.length,
+            mrr: activas.reduce((t, s) => t + (PRECIOS_PLAN[s.plan] || 0), 0),
+            canceladas: suscripciones.filter((s) => s.estado === 'cancelada').length,
+            finalizadas: suscripciones.filter((s) => s.estado === 'finalizada').length,
+            sinNegocio: sinNegocio.length,
+        };
+        res.json({ sinMigrar: false, resumen, suscripciones, sinNegocio, recientes });
+    } catch (error) {
+        console.error('[Admin] Error en cobros-efipay:', error.message);
+        res.status(500).json({ error: 'Error al leer los cobros de Efipay' });
+    }
+});
+
+// Enlaza a mano una suscripción sin negocio y reprocesa sus avisos.
+router.post('/cobros-efipay/asignar', async (req, res) => {
+    try {
+        const { asignarSuscripcion } = require('../services/efipaySuscripcion');
+        const r = await asignarSuscripcion(req.body?.efipay_sub_id, req.body?.negocio_id);
+        res.json({ success: true, ...r });
+    } catch (error) {
+        if (error.status) return res.status(error.status).json({ error: error.message });
+        console.error('[Admin] Error asignando suscripción de Efipay:', error.message);
+        res.status(500).json({ error: 'No se pudo asignar la suscripción' });
+    }
+});
+
 router.get('/suscripciones', async (req, res) => {
     try {
         const plan = req.query.plan;

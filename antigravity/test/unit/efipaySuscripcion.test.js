@@ -256,3 +256,73 @@ test('el cambio de plan solo se anota: el plan del negocio cambia en la próxima
         assert.equal(estado.llamadas.some((c) => c.sql.startsWith('UPDATE negocios')), false);
     } finally { restaurar(); }
 });
+
+test('un cobro fallido (retry) deja el acceso durante la gracia y avisa al dueño', async () => {
+    const { restaurar } = baseFalsa({ enlaces: [{ efipay_sub_id: 'sub-1', negocio_id: 7, estado: 'activa' }] });
+    const avisados = [];
+    const original = s.avisos.cobroFallido;
+    s.avisos.cobroFallido = async (negocioId, graciaHasta) => { avisados.push([negocioId, graciaHasta.toISOString()]); };
+    try {
+        const r = await s.procesarEvento(EVENTO('retry', SUB({ grace_ends_at: '2099-01-10 00:00:00' })));
+        assert.equal(r.resultado, 'en_gracia');
+        assert.equal(avisados.length, 1);
+        assert.equal(avisados[0][0], 7);
+        assert.ok(avisados[0][1].startsWith('2099-01-10'));
+    } finally { s.avisos.cobroFallido = original; restaurar(); }
+});
+
+test('si el aviso de cobro fallido falla, el evento se procesa igual (Efipay no lo reenvía)', async () => {
+    const { restaurar } = baseFalsa({ enlaces: [{ efipay_sub_id: 'sub-1', negocio_id: 7, estado: 'activa' }] });
+    const original = s.avisos.cobroFallido;
+    s.avisos.cobroFallido = async () => { throw new Error('SMTP caído'); };
+    const prev = console.error; console.error = () => {};
+    try {
+        const r = await s.procesarEvento(EVENTO('retry', SUB({ grace_ends_at: '2099-01-10 00:00:00' })));
+        assert.equal(r.resultado, 'en_gracia');
+    } finally { console.error = prev; s.avisos.cobroFallido = original; restaurar(); }
+});
+
+// ---- Asignar a mano una suscripción que quedó «sin_negocio» ----
+function conAsignacion({ pendientes, enlazadoA = null, negocioExiste = true }) {
+    const { estado, restaurar } = baseFalsa({});
+    const delegado = db.execute;
+    db.execute = async (sql, params = []) => {
+        if (sql.includes('FROM negocios WHERE id = ? AND rol')) return [negocioExiste ? [{ id: params[0] }] : []];
+        if (sql.includes('SELECT cuerpo FROM eventos_efipay')) return [pendientes.map((cuerpo) => ({ cuerpo }))];
+        if (sql.includes('SELECT negocio_id FROM suscripciones_efipay WHERE efipay_sub_id = ?')) return [enlazadoA ? [{ negocio_id: enlazadoA }] : []];
+        return delegado(sql, params);
+    };
+    return { estado, restaurar };
+}
+
+test('asignarSuscripcion enlaza la suscripción al negocio elegido y reprocesa sus avisos', async () => {
+    const { estado, restaurar } = conAsignacion({ pendientes: [JSON.stringify(EVENTO('new', SUB(), COBRO_OK))] });
+    const original = billing.activarPlan;
+    const activaciones = [];
+    billing.activarPlan = async (...args) => { activaciones.push(args); return {}; };
+    try {
+        const r = await s.asignarSuscripcion('sub-1', 7);
+        assert.equal(r.reprocesados, 1);
+        assert.equal(estado.enlaces.get('sub-1').negocio_id, 7);
+        assert.equal(activaciones.length, 1);
+        assert.equal(activaciones[0][0], 7);
+        assert.equal(activaciones[0][1], 'emprendedor');
+    } finally { billing.activarPlan = original; restaurar(); }
+});
+
+test('asignarSuscripcion rechaza datos incompletos, negocio inexistente, suscripción ya enlazada a otro y avisos vacíos', async () => {
+    const casos = [
+        { args: ['', 7], opts: { pendientes: [] }, status: 400 },
+        { args: ['sub-1', 0], opts: { pendientes: [] }, status: 400 },
+        { args: ['sub-1', 7], opts: { pendientes: [], negocioExiste: false }, status: 404 },
+        { args: ['sub-1', 7], opts: { pendientes: [] }, status: 404 },
+        { args: ['sub-1', 7], opts: { pendientes: [JSON.stringify(EVENTO('new', SUB(), COBRO_OK))], enlazadoA: 9 }, status: 409 },
+        { args: ['sub-1', 7], opts: { pendientes: ['{"cortado":'] }, status: 422 },
+    ];
+    for (const c of casos) {
+        const { restaurar } = conAsignacion(c.opts);
+        try {
+            await assert.rejects(() => s.asignarSuscripcion(...c.args), (e) => e.status === c.status, JSON.stringify(c.args) + ' ' + c.status);
+        } finally { restaurar(); }
+    }
+});
