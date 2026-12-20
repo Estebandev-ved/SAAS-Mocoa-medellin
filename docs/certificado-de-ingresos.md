@@ -109,7 +109,16 @@ Reglas:
 
 - Cada certificado tiene un **código único** y un **QR** que lleva a una página pública: `antigravity.co/verificar/<código>`.
 - La página dice: **válido / vencido / revocado**, fecha de emisión, negocio, período y **solo los totales** (no el detalle).
-- La integridad se asegura con una **huella firmada** (HMAC-SHA256 con una clave del servidor) del contenido: si alguien cambia una cifra del PDF, no coincide con lo que dice la página.
+- La integridad se asegura con **tres capas de confianza**, de la más básica a la más fuerte (idea del fundador: sellar con blockchain para dar más credibilidad):
+  1. **Firma del sistema (fase 1).** Huella SHA-256 del contenido firmada por el servidor. Mejor con **firma asimétrica (Ed25519)** que con HMAC: la llave pública se publica y cualquiera puede comprobar el documento **sin depender de nuestro servidor**. Si alguien cambia una cifra del PDF, la firma no coincide.
+  2. **Sello de tiempo en blockchain (fase 2).** Se publica la huella del certificado en una cadena pública (propuesta: **OpenTimestamps sobre Bitcoin**, gratis, o una cadena barata como Polygon). Demuestra que **este documento exacto existía en esta fecha y no se ha tocado desde entonces**, aunque Antigravity desapareciera o quisiera alterarlo. En el PDF y en la página de verificación va el identificador de la transacción.
+  3. **Firma digital con validez legal (fase 3, si una financiera la pide).** Contratar una **Entidad de Certificación Digital acreditada por ONAC** (Ley 527 de 1999) para firmar el PDF con certificado de firma digital y estampado cronológico. Es lo que un banco colombiano reconoce con más facilidad; cuesta (certificado anual).
+
+  **Qué prueba y qué NO prueba el blockchain** (decirlo así en los textos, para no engañar a nadie):
+  - Prueba: el documento **no fue alterado** y **existía en esa fecha**.
+  - **No prueba que las ventas sean ciertas**: eso lo dicen los niveles de confianza (sección 6). Un certificado con datos falsos también se puede sellar. Por eso **jamás** escribir «ventas verificadas con blockchain»; escribir «documento sellado con fecha comprobable».
+  - No sustituye la firma de un contador ni la firma digital de una ECD.
+  - Nunca se escribe en la cadena nada personal: solo la huella (un código sin datos del negocio).
 - El dueño puede **revocar** un certificado cuando quiera; la página lo muestra como revocado.
 - Vigencia de 30 días por defecto; la financiera ve qué tan reciente es.
 
@@ -213,3 +222,4 @@ El certificado no presta plata: **abre la puerta** a quien sí. Se construye por
 4. ¿Con qué financieras se habla primero?
 5. ¿Quién es el abogado que revisa textos y aliados?
 6. ¿Se abre a los planes del bot más adelante?
+7. ¿Con qué cadena se sella (OpenTimestamps/Bitcoin gratis, o una barata como Polygon) y si se contrata firma digital de una ECD cuando la pida una financiera? (Preguntarles a las 3–4 financieras si el sello blockchain les suma o solo les importa la firma digital.)
