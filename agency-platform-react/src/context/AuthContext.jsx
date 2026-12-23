@@ -130,8 +130,10 @@ export const AuthProvider = ({ children }) => {
       const { data } = await api.get('/suscripcion/actual');
       if (!data?.plan) return;
       setUser((prev) => {
-        if (!prev || (prev.plan === data.plan && prev.estado_suscripcion === data.estado)) return prev;
-        const updated = { ...prev, plan: data.plan, estado_suscripcion: data.estado };
+        const porVencer = data.por_vencer || null;
+        if (!prev || (prev.plan === data.plan && prev.estado_suscripcion === data.estado
+          && JSON.stringify(prev.por_vencer || null) === JSON.stringify(porVencer))) return prev;
+        const updated = { ...prev, plan: data.plan, estado_suscripcion: data.estado, por_vencer: porVencer };
         localStorage.setItem('antigravity_user', JSON.stringify(updated));
         return updated;
       });

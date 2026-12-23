@@ -6,6 +6,7 @@ const {
     PLAN_ORDER, FEATURE_LABELS, LIMIT_LABELS, getPlan, getAllPlans, getIncludedFeatureLabels, checkLimit,
 } = require('../../config/planConfig');
 const billing = require('../services/billing');
+const { porVencerDe } = require('../services/renovacion');
 const universitario = require('../services/universitario');
 const efipaySuscripcion = require('../services/efipaySuscripcion');
 
@@ -22,7 +23,7 @@ function errorDePasarela(res, err, accion) {
 }
 
 const COLUMNAS_NEGOCIO = `plan, plan_pendiente, suscripcion_activa, suscripcion_inicio, suscripcion_fin,
-                          trial_hasta, trial_inicio, stripe_customer_id`;
+                          trial_hasta, trial_inicio, stripe_customer_id, rol`;
 
 async function cargarNegocio(negocioId) {
     const [rows] = await db.execute(`SELECT ${COLUMNAS_NEGOCIO} FROM negocios WHERE id = ?`, [negocioId]);
@@ -96,6 +97,8 @@ router.get('/actual', async (req, res) => {
             ? Math.max(0, Math.ceil((new Date(acceso_hasta) - now) / 86400000))
             : null;
 
+        const stripeSubId = await billing.stripeSubIdDe(req.negocioId);
+
         res.json({
             plan: n.plan,
             plan_nombre: planActual.nameEs,
@@ -117,7 +120,9 @@ router.get('/actual', async (req, res) => {
             puede_reactivar: estado === 'cancelada',
             modo_pagos: billing.modoPagos(),
             tiene_facturacion_stripe: !!n.stripe_customer_id,
-            tiene_suscripcion_stripe: !!(await billing.stripeSubIdDe(req.negocioId)),
+            tiene_suscripcion_stripe: !!stripeSubId,
+            // { dias, es_prueba } cuando hay que recordarle que pague antes de vencer; si no, null.
+            por_vencer: n.rol === 'negocio' ? await porVencerDe(db, req.negocioId, n, { stripeSubId, ahora: now }) : null,
         });
     } catch (error) {
         console.error('[Suscripcion] Error:', error.message);
@@ -142,17 +147,18 @@ router.get('/cambio/:plan', async (req, res) => {
         // activar    prueba/vencida/inactiva: cualquier plan se paga completo y arranca un ciclo
         // upgrade    subir con el ciclo vigente
         // downgrade  bajar (se programa para el fin del ciclo)
+        // renovar    está por vencer y no se cobra solo: paga el mismo plan por adelantado
         // mismo      ya está en ese plan
         let tipo;
         if (['trial', 'vencida', 'inactiva'].includes(estado)) tipo = 'activar';
         else if (sube) tipo = 'upgrade';
         else if (baja) tipo = 'downgrade';
-        else tipo = 'mismo';
+        else tipo = (await porVencerDe(db, req.negocioId, n, { stripeSubId: await billing.stripeSubIdDe(req.negocioId) })) ? 'renovar' : 'mismo';
 
         const { ganas, pierdes, limites } = billing.compararPlanes(n.plan, destino);
         const bloqueos = baja ? await billing.bloqueosDowngrade(req.negocioId, destino) : [];
         const requisito = tipo === 'mismo' ? null : await universitario.motivoBloqueoPlan(req.negocioId, destino);
-        const motivoBloqueo = (tipo === 'downgrade' ? null : billing.validarCompra(n, destino)) || requisito;
+        const motivoBloqueo = (tipo === 'downgrade' ? null : billing.validarCompra(n, destino, { renovable: tipo === 'renovar' })) || requisito;
 
         res.json({
             tipo,
@@ -163,8 +169,8 @@ router.get('/cambio/:plan', async (req, res) => {
             motivo_bloqueo: motivoBloqueo,
             // El modal muestra el paso "verifica tu correo" en vez de solo el aviso.
             requiere_verificacion_universitaria: !!requisito,
-            se_cobra_ahora: tipo === 'activar' || tipo === 'upgrade',
-            reinicia_ciclo: tipo === 'upgrade',
+            se_cobra_ahora: ['activar', 'upgrade', 'renovar'].includes(tipo),
+            reinicia_ciclo: tipo === 'upgrade' || tipo === 'renovar',
             efectivo: tipo === 'downgrade' && hayCicloPagado ? 'fin_de_ciclo' : 'inmediato',
             efectivo_el: tipo === 'downgrade' && hayCicloPagado && acceso_hasta
                 ? new Date(acceso_hasta).toISOString().split('T')[0] : null,

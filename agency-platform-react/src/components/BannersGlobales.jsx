@@ -6,7 +6,8 @@ import { usePedidosLive } from '../context/PedidosLiveContext'
 
 // Franja superior del panel (el aviso de "sin conexión" es OfflineBanner):
 // - Suscripción vencida: letrero fijo, no se puede cerrar, con el pago por Efipay.
-// - Si no, el recordatorio de renovación que manda el backend por socket (`subscription_alert`); se puede descartar.
+// - Por vencer (3 días o menos, sin cobro automático): recordatorio con el pago; se puede cerrar y vuelve al entrar.
+// - Si no, el aviso que llegue por socket (`subscription_alert`); se puede descartar.
 export default function BannersGlobales() {
   const { user } = useAuth()
   const { pathname } = useLocation()
@@ -18,7 +19,11 @@ export default function BannersGlobales() {
   const vencida = user.estado_suscripcion === 'vencida'
   const enPago = pathname === '/suscripcion' // ahí ya se ve el estado y los planes
   const mostrarVencida = vencida && !enPago
-  const mostrarRenovar = !vencida && !enPago && !!alertaSuscripcion && descartada !== alertaSuscripcion
+  // También en /suscripcion: a quien llega desde el WhatsApp es donde necesita el botón.
+  const porVencer = vencida ? null : user.por_vencer
+  const mostrarPorVencer = !!porVencer && descartada !== 'por-vencer'
+  const mostrarRenovar = !vencida && !porVencer && !enPago && !!alertaSuscripcion && descartada !== alertaSuscripcion
+  const que = porVencer?.es_prueba ? 'Tu prueba gratis' : 'Tu plan'
 
   return (
     <div className="sticky top-14 lg:top-0 z-[39]">
@@ -36,6 +41,23 @@ export default function BannersGlobales() {
             <a href="/suscripcion?pagar=1" className="h-11 px-5 rounded-lg bg-accent text-white text-sm font-bold no-underline flex items-center justify-center w-full sm:w-auto">
               Pagar con Efipay
             </a>
+          </div>
+        </div>
+      )}
+      {mostrarPorVencer && (
+        <div role="status" className="bg-bg2">
+          <div className="bg-warn/15 border-b border-warn/40 text-text text-sm px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <CreditCard size={20} className="text-warn-text shrink-0" />
+            <span className="flex-1 min-w-52">
+              <strong className="block">{porVencer.dias <= 1 ? `${que} vence hoy o mañana` : `${que} vence en ${porVencer.dias} días`}</strong>
+              Págalo aquí mismo y sigues sin interrupciones.
+            </span>
+            <a href="/suscripcion?pagar=1" className="h-11 px-5 rounded-lg bg-accent text-white text-sm font-bold no-underline flex items-center justify-center flex-1 sm:flex-none">
+              {porVencer.es_prueba ? 'Pagar mi plan' : 'Renovar ahora'}
+            </a>
+            <button onClick={() => setDescartada('por-vencer')} aria-label="Cerrar aviso" className="w-11 h-11 rounded-lg bg-transparent border-none text-muted cursor-pointer flex items-center justify-center">
+              <X size={16} />
+            </button>
           </div>
         </div>
       )}

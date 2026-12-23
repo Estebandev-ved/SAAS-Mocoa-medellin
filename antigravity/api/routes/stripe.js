@@ -4,6 +4,7 @@ const db = require('../../db/config');
 const { verificarAuth } = require('../middleware/auth');
 const { getPlan, PLAN_ORDER } = require('../../config/planConfig');
 const billing = require('../services/billing');
+const { porVencerDe } = require('../services/renovacion');
 const efipay = require('../services/efipay');
 const universitario = require('../services/universitario');
 const { verificarAdmin } = require('../middleware/admin');
@@ -26,7 +27,8 @@ async function errorDeCompra(negocioId, plan) {
     const n = rows[0];
     if (!n) return { status: 404, body: { error: 'Negocio no encontrado' } };
 
-    const motivo = billing.validarCompra(n, plan);
+    const renovable = !!(await porVencerDe(db, negocioId, n, { stripeSubId: await billing.stripeSubIdDe(negocioId) }));
+    const motivo = billing.validarCompra(n, plan, { renovable });
     if (motivo) return { status: 400, body: { error: motivo } };
 
     // Plan Universitario: sin correo de la universidad verificado no se cobra.

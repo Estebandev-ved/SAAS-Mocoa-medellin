@@ -102,7 +102,7 @@ export default function SuscripcionPage() {
     if (pagoDirecto.current || params.get('pagar') !== '1' || !sub || !planes.length) return;
     pagoDirecto.current = true;
     setParams({}, { replace: true });
-    if (['trial', 'vencida', 'inactiva'].includes(sub.estado) && planes.some((p) => p.id === sub.plan)) {
+    if ((['trial', 'vencida', 'inactiva'].includes(sub.estado) || sub.por_vencer) && planes.some((p) => p.id === sub.plan)) {
       abrirCambio(sub.plan);
     } else {
       setToast({ type: 'success', message: 'Tu plan ya está activo. Abre Neto+ y sigue vendiendo.' });

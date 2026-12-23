@@ -106,12 +106,14 @@ function planValido(plan) {
 }
 
 // ¿Puede este negocio pagar por `plan` ahora?
-function validarCompra(n, plan) {
+// `renovable`: el plan está por vencer y no se cobra solo, así que se puede pagar por adelantado.
+function validarCompra(n, plan, { renovable = false } = {}) {
     const { estado } = calcularEstado(n);
     const actual = idx(n.plan);
     const nuevo = idx(plan);
 
     if (estado === 'activa' && nuevo <= actual) {
+        if (nuevo === actual && renovable) return null;
         return nuevo === actual
             ? 'Ya tienes este plan.'
             : 'Para bajar de plan usa el cambio de plan, no un nuevo pago.';

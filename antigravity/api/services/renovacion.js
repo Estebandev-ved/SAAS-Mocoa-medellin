@@ -41,6 +41,28 @@ function etapaDeAviso(n, ahora = new Date()) {
     return null;
 }
 
+// El recordatorio dentro de la web: el mismo criterio de los avisos «faltan N días». Devuelve null si no toca.
+// A quien se le cobra solo cada mes no se le pide pagar (crearía un segundo cobro).
+function porVencer(n, cobroAutomatico, ahora = new Date()) {
+    const aviso = etapaDeAviso(n, ahora);
+    if (!aviso || (aviso.etapa !== 'faltan_3' && aviso.etapa !== 'faltan_1')) return null;
+    if (cobroAutomatico && !aviso.esPrueba) return null;
+    return { dias: aviso.dias, es_prueba: aviso.esPrueba };
+}
+
+// Lo mismo, consultando si ESTE negocio tiene un cobro recurrente vivo (Efipay o Stripe).
+async function porVencerDe(db, negocioId, n, { stripeSubId = null, ahora = new Date() } = {}) {
+    if (!porVencer(n, false, ahora)) return null;
+    let automatico = !!stripeSubId;
+    try {
+        const [filas] = await db.execute("SELECT 1 FROM suscripciones_efipay WHERE negocio_id = ? AND estado = 'activa' LIMIT 1", [negocioId]);
+        automatico = automatico || filas.length > 0;
+    } catch (error) {
+        if (error.code !== 'ER_NO_SUCH_TABLE') throw error;
+    }
+    return porVencer(n, automatico, ahora);
+}
+
 // La referencia de las dos primeras etapas conserva el formato que ya usaba el scheduler
 // (`<id>-<fecha de fin>-3|1`) para no repetir avisos de ciclos que ya se notificaron.
 const SUFIJO = { faltan_3: '3', faltan_1: '1', vencio: 'v0', ultimo: 'v3' };
@@ -149,4 +171,4 @@ async function revisarRenovaciones(deps) {
     return resumen;
 }
 
-module.exports = { etapaDeAviso, refAviso, construirAviso, revisarRenovaciones, PLANTILLAS_BASE };
+module.exports = { porVencer, porVencerDe, etapaDeAviso, refAviso, construirAviso, revisarRenovaciones, PLANTILLAS_BASE };

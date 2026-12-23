@@ -6,7 +6,7 @@ const path = require('node:path');
 const ruta = require.resolve(path.join('..', '..', 'db', 'config'));
 require.cache[ruta] = { id: ruta, filename: ruta, loaded: true, exports: { async execute() { return [[]]; } } };
 
-const { etapaDeAviso, refAviso, construirAviso, revisarRenovaciones } = require('../../api/services/renovacion');
+const { etapaDeAviso, porVencer, porVencerDe, refAviso, construirAviso, revisarRenovaciones } = require('../../api/services/renovacion');
 const { enviarCorreo, correoConfigurado } = require('../../api/services/correo');
 
 const AHORA = new Date('2026-12-10T12:00:00Z');
@@ -178,4 +178,22 @@ test('a la cuenta vencida le llega el enlace de Efipay y con qué correo pagar; 
     assert.match(vencido.html, /href="https:\/\/pagos\.example\/plan"[^>]*>Pagar con Efipay</);
     assert.ok(porVencer.texto.includes(deps.urlApp));
     assert.ok(!porVencer.texto.includes('pagos.example'));
+});
+
+test('recordatorio en la web: 3 días antes, nunca a quien se le cobra solo, y ya vencido no', () => {
+    assert.deepStrictEqual(porVencer(pagada(24 * 2 - 1), false, AHORA), { dias: 2, es_prueba: false });
+    assert.deepStrictEqual(porVencer(prueba(20), false, AHORA), { dias: 1, es_prueba: true });
+    assert.strictEqual(porVencer(pagada(24 * 10), false, AHORA), null);
+    assert.strictEqual(porVencer(pagada(24 * 2), true, AHORA), null);
+    assert.strictEqual(porVencer(vencida(5), false, AHORA), null);
+});
+
+test('recordatorio en la web: consulta el cobro recurrente del negocio y aguanta que no exista la tabla', async () => {
+    const conFilas = (filas) => ({ execute: async () => [filas] });
+    const sinTabla = { execute: async () => { throw Object.assign(new Error('no existe'), { code: 'ER_NO_SUCH_TABLE' }); } };
+    const n = pagada(24 * 2);
+    assert.strictEqual(await porVencerDe(conFilas([{ 1: 1 }]), 7, n, { ahora: AHORA }), null);
+    assert.strictEqual(await porVencerDe(conFilas([]), 7, n, { ahora: AHORA, stripeSubId: 'sub_1' }), null);
+    assert.strictEqual((await porVencerDe(conFilas([]), 7, n, { ahora: AHORA })).dias, 2);
+    assert.strictEqual((await porVencerDe(sinTabla, 7, n, { ahora: AHORA })).dias, 2);
 });

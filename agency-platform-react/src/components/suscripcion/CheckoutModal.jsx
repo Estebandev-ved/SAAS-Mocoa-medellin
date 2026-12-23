@@ -52,7 +52,7 @@ export default function CheckoutModal({ info, cargando, error, modo, enviando, o
   const pasarela = modo === 'efipay' ? 'Efipay' : modo === 'stripe' ? 'Stripe' : null;
 
   return (
-    <Modal titulo="Activar tu plan" onClose={enviando ? () => {} : onClose} ancho="max-w-xl">
+    <Modal titulo={info?.tipo === 'renovar' ? 'Renovar tu plan' : 'Activar tu plan'} onClose={enviando ? () => {} : onClose} ancho="max-w-xl">
       {/* Preparando el pago: Nova trabaja mientras se crea la sesión y se redirige. */}
       {enviando && (
         <div className="py-8 flex flex-col items-center text-center" role="status" aria-live="polite">
@@ -81,7 +81,7 @@ export default function CheckoutModal({ info, cargando, error, modo, enviando, o
                 </div>
                 <div className="py-4 min-w-0">
                   <p className="font-head text-lg font-bold text-text leading-6">
-                    ¡Estás a un paso de activar {destino.nombre}!
+                    {info.tipo === 'renovar' ? `Renueva tu plan ${destino.nombre} antes de que venza` : `¡Estás a un paso de activar ${destino.nombre}!`}
                   </p>
                   <p className="text-sm text-muted mt-0.5">
                     {info.plan_destino.id === 'universitario' || info.plan_destino.id === 'emprendedor'

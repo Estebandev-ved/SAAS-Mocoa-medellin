@@ -5,7 +5,7 @@
 // mira los campos que le pasás.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { calcularEstado } = require('../../api/services/billing');
+const { calcularEstado, validarCompra } = require('../../api/services/billing');
 
 const HOY = new Date('2026-01-15T12:00:00Z');
 const dias = (n) => new Date(HOY.getTime() + n * 24 * 60 * 60 * 1000);
@@ -70,4 +70,11 @@ test('inactiva: nunca hubo plan ni prueba', () => {
         trial_hasta: null,
     }, HOY);
     assert.equal(r.estado, 'inactiva');
+});
+
+test('validarCompra: con el plan vigente solo se puede pagar el mismo plan si está por vencer', () => {
+    const activa = { plan: 'starter', suscripcion_activa: 1, suscripcion_inicio: new Date(), suscripcion_fin: new Date(Date.now() + 2 * 86400000) };
+    assert.equal(validarCompra(activa, 'starter'), 'Ya tienes este plan.');
+    assert.equal(validarCompra(activa, 'starter', { renovable: true }), null);
+    assert.match(validarCompra(activa, 'emprendedor', { renovable: true }), /bajar de plan/);
 });
