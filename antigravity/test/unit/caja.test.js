@@ -374,3 +374,14 @@ test('hoy: pide /api/estado a la caja con el negocio correcto y no deja pasar pl
     assert.equal(r2.statusCode, 403);
     assert.equal(llamadas.length, 0);
 });
+
+test('la marca de prueba va solo a quien nunca ha pagado, también si ya venció', async () => {
+    const sinPago = (dias) => ({
+        suscripcion_activa: 1, suscripcion_inicio: null, suscripcion_fin: null,
+        trial_hasta: new Date(AHORA.getTime() + dias * DIA), rol: 'negocio',
+    });
+    assert.equal((await claimsDe({ fila: sinPago(2) })).prueba, true);
+    assert.equal((await claimsDe({ fila: sinPago(-2) })).prueba, true);
+    assert.equal((await claimsDe({ fila: pagado(2) })).prueba, undefined);
+    assert.equal((await claimsDe({ fila: pagado(-2) })).prueba, undefined);
+});

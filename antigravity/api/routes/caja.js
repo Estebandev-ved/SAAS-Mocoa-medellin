@@ -172,11 +172,15 @@ async function prepararAcceso(req, { pool, env, ahora, buscarStripe = null }) {
 
     const recordar = !!buscarStripe && await debeRecordarPago(id, rows[0], { pool, ahora: momento, buscarStripe });
 
+    // Nunca ha pagado (prueba gratis o plan regalado), el mismo criterio de los avisos por correo y WhatsApp. Ya vencida,
+    // la caja no podría distinguir «se acabó tu prueba» de «tu plan venció».
+    const sinPagar = !rows[0].suscripcion_inicio;
+
     // `renovar`: a dónde manda la caja a quien se le acabó la prueba (o el mes). Va dentro del token firmado para que
     // la caja no necesite saber la dirección del panel ni pueda mandar a otro sitio.
     // `recordar_pago`: avisar antes de vencer (la caja no sabe si la cuenta se cobra sola).
     const token = jwt.sign(
-        { negocio_id: negocioCaja, nombre, plan, estado, vigente_hasta, renovar: urlRenovar(env), ...(recordar && { recordar_pago: true }) },
+        { negocio_id: negocioCaja, nombre, plan, estado, vigente_hasta, renovar: urlRenovar(env), ...(recordar && { recordar_pago: true }), ...(sinPagar && { prueba: true }) },
         secreto,
         { algorithm: 'HS256', issuer: ISSUER, audience: AUDIENCE, expiresIn: duracion(env.CAJA_TOKEN_EXPIRA) }
     );

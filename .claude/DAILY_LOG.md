@@ -16,7 +16,7 @@
 - [x] **Recordatorio en la web antes de vencer** (`5b0783d`, publicado en Railway y Vercel): franja «Tu plan vence en N días» + «Renovar ahora» los 3 días previos (prueba y planes pagados sin cobro automático). Antes nada avisaba (la franja por socket nunca se emitía) y «Ya tienes este plan» impedía pagar por adelantado. Al pagar antes, el mes se cuenta desde ese día: no se suman los 1–3 días que quedaban. 347/347 pruebas y build.
 - [x] La caja Neto+ también avisa 3 días antes a quien renueva a mano (`recordar_pago` en `caja.js`; nunca con cobro automático).
 - [ ] Caja: frenar a los trabajadores con PIN cuando el plan venció (en sesión aparte).
-- [ ] Caja: a quien tenía plan pagado y venció le sale «Se acabó tu prueba gratis».
+- [x] Caja: «prueba gratis» solo a quien nunca ha pagado (marca `prueba` en el token); los demás leen «Tu plan venció». Publicado.
 - En MariaDB 10.4 local, `migrate_all` falla sobre una base vacía (`schema.sql`, columnas TIMESTAMP); en MySQL 8 no.
 - Visto de paso: entrar a `/suscripcion?pagar=1` navegando dentro del panel no abría el cobro (cargando la dirección sí); el botón usa un enlace normal. Sospecha, sin confirmar: la transición de `AppShell` monta la pantalla dos veces.
 
