@@ -12,6 +12,7 @@ const { enviarWhatsAppDetalle } = require('../services/automationsService');
 const cuentas = require('../services/adminCuentas');
 const { getPlan } = require('../../config/planConfig');
 
+const { cabeceraInterna } = require('../../db/claveInterna');
 const INSTANCE_MANAGER_URL = process.env.INSTANCE_MANAGER_URL || 'http://localhost:3001';
 const CORREO_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DIA = 86400000;
@@ -35,7 +36,7 @@ const fallo = (status, mensaje) => Object.assign(new Error(mensaje), { status })
 // Estado en vivo del WhatsApp de un negocio según el gestor de bots.
 async function estadoWhatsApp(negocioId) {
     try {
-        const r = await fetch(`${INSTANCE_MANAGER_URL}/internal/status/${negocioId}`, { signal: AbortSignal.timeout(5000) });
+        const r = await fetch(`${INSTANCE_MANAGER_URL}/internal/status/${negocioId}`, { headers: await cabeceraInterna(), signal: AbortSignal.timeout(5000) });
         if (!r.ok) return { disponible: false, conectado: false, numero: null, qr: null };
         const s = await r.json();
         return { disponible: true, conectado: !!s.connected, numero: s.phone || null, qr: s.qr || null };
@@ -76,7 +77,7 @@ router.post('/conectar', manejar('conectar', async (req, res) => {
     await avisos.guardarConfig({ remitente_id: req.negocioId, solo_avisos: req.body?.solo_avisos });
     let respuesta;
     try {
-        respuesta = await fetch(`${INSTANCE_MANAGER_URL}/internal/start/${req.negocioId}`, { method: 'POST', signal: AbortSignal.timeout(20000) });
+        respuesta = await fetch(`${INSTANCE_MANAGER_URL}/internal/start/${req.negocioId}`, { method: 'POST', headers: await cabeceraInterna(), signal: AbortSignal.timeout(20000) });
     } catch {
         throw fallo(502, 'El servicio de WhatsApp no responde. Revisa que esté encendido.');
     }
@@ -92,7 +93,7 @@ router.post('/conectar', manejar('conectar', async (req, res) => {
 router.post('/desactivar', manejar('desactivar', async (req, res) => {
     const previa = await avisos.leerConfig();
     if (previa.remitente_id && previa.solo_avisos) {
-        const apagado = await fetch(`${INSTANCE_MANAGER_URL}/internal/stop/${previa.remitente_id}`, { method: 'POST', signal: AbortSignal.timeout(10000) })
+        const apagado = await fetch(`${INSTANCE_MANAGER_URL}/internal/stop/${previa.remitente_id}`, { method: 'POST', headers: await cabeceraInterna(), signal: AbortSignal.timeout(10000) })
             .then((r) => r.ok, () => false);
         if (!apagado) throw fallo(502, 'No pude apagar ese WhatsApp (el servicio no responde). Inténtalo de nuevo.');
     }

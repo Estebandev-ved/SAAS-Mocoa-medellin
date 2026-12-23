@@ -13,7 +13,10 @@ const db = {
         const q = sql.replace(/\s+/g, ' ').trim();
         const copia = (lista) => [lista.map((x) => ({ ...x }))];
         const porId = (id) => estado.negocios.filter((n) => n.id === Number(id));
-        if (q.startsWith('SELECT datos FROM platform_config')) return [estado.config ? [{ datos: estado.config }] : []];
+        if (q.startsWith('SELECT datos FROM platform_config')) {
+            const datos = p[0] === 'clave_interna' ? { clave: 'clave-de-prueba' } : estado.config;
+            return [datos ? [{ datos }] : []];
+        }
         if (q.startsWith('INSERT INTO platform_config')) { estado.config = p[1]; return [{ affectedRows: 1 }]; }
         if (q.startsWith('SELECT id, nombre, email_dueno as email')) return copia(porId(p[0]));
         if (q.startsWith('SELECT email_dueno, whatsapp') || q.startsWith('SELECT nombre, email_dueno')) return copia(porId(p[0]));

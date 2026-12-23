@@ -22,6 +22,7 @@ function generarTrackingToken() {
     return crypto.randomBytes(32).toString('hex');
 }
 
+const { cabeceraInterna } = require('../../db/claveInterna');
 const INSTANCE_MANAGER_URL = process.env.INSTANCE_MANAGER_URL || 'http://localhost:3001';
 
 async function enviarNotificacionWhatsApp(negocioId, numero, mensaje) {
@@ -30,7 +31,7 @@ async function enviarNotificacionWhatsApp(negocioId, numero, mensaje) {
             negocio_id: negocioId,
             numero: numero.startsWith('+') ? numero : `+${numero}`,
             mensaje
-        }, { timeout: 5000 });
+        }, { headers: await cabeceraInterna(), timeout: 5000 });
     } catch (err) {
         console.error('[Domicilios] Error enviando notificación WhatsApp:', err.message);
     }

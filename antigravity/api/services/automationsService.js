@@ -15,6 +15,7 @@ const axios = require('axios');
 // (por defecto apagado) para que nada le llegue a un cliente sin que el
 // dueño lo prenda explícitamente.
 
+const { cabeceraInterna } = require('../../db/claveInterna');
 const INSTANCE_MANAGER_URL = process.env.INSTANCE_MANAGER_URL || 'http://localhost:3001';
 
 async function isAutomationActive(negocioId, tipo) {
@@ -79,8 +80,8 @@ async function enviarWhatsAppDetalle(negocioId, numero, mensaje, imagen = null) 
     try {
         const destino = numero.startsWith('+') ? numero : `+${numero}`;
         // Con imagen, el texto va como pie de foto.
-        if (imagen) await axios.post(`${INSTANCE_MANAGER_URL}/internal/image`, { negocio_id: negocioId, numero: destino, url: imagen, caption: mensaje || '' }, { timeout: 30000 });
-        else await axios.post(`${INSTANCE_MANAGER_URL}/internal/message`, { negocio_id: negocioId, numero: destino, mensaje }, { timeout: 15000 });
+        if (imagen) await axios.post(`${INSTANCE_MANAGER_URL}/internal/image`, { negocio_id: negocioId, numero: destino, url: imagen, caption: mensaje || '' }, { headers: await cabeceraInterna(), timeout: 30000 });
+        else await axios.post(`${INSTANCE_MANAGER_URL}/internal/message`, { negocio_id: negocioId, numero: destino, mensaje }, { headers: await cabeceraInterna(), timeout: 15000 });
         return { ok: true };
     } catch (error) {
         const detalle = error.response?.data?.error || error.message;

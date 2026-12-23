@@ -10,6 +10,7 @@ const { estaSuspendido, esAdmin } = require('../services/suspension');
 const { usaCaja, leerVentasDeCaja } = require('./caja');
 const { PLAN_ORDER, getPlan, getPlanFeatures } = require('../../config/planConfig');
 
+const { cabeceraInterna } = require('../../db/claveInterna');
 const INSTANCE_MANAGER_URL = process.env.INSTANCE_MANAGER_URL || 'http://localhost:3001';
 
 // Precios desde la fuente única (antes estaban copiados aquí y faltaban Emprendedor y Universitario en el MRR).
@@ -448,7 +449,7 @@ router.get('/whatsapps', async (req, res) => {
 
         let liveStatus = new Map();
         try {
-            const response = await fetch(`${INSTANCE_MANAGER_URL}/internal/status/all`);
+            const response = await fetch(`${INSTANCE_MANAGER_URL}/internal/status/all`, { headers: await cabeceraInterna() });
             if (response.ok) {
                 const status = await response.json();
                 for (const inst of status.instances || []) {
@@ -792,7 +793,7 @@ router.post('/whatsapps/:id/reconectar', async (req, res) => {
 
         let respuesta;
         try {
-            respuesta = await fetch(`${INSTANCE_MANAGER_URL}/internal/start/${id}`, { method: 'POST', signal: AbortSignal.timeout(20000) });
+            respuesta = await fetch(`${INSTANCE_MANAGER_URL}/internal/start/${id}`, { method: 'POST', headers: await cabeceraInterna(), signal: AbortSignal.timeout(20000) });
         } catch {
             return res.status(502).json({ error: 'El servicio de WhatsApp no responde. Revisa que esté encendido.' });
         }
@@ -803,7 +804,7 @@ router.post('/whatsapps/:id/reconectar', async (req, res) => {
 
         // Arrancar no es conectar: se espera un momento y se cuenta cómo quedó de verdad.
         await esperar(Number(process.env.ESPERA_RECONEXION_MS ?? 4000));
-        const estado = await fetch(`${INSTANCE_MANAGER_URL}/internal/status/${id}`, { signal: AbortSignal.timeout(5000) })
+        const estado = await fetch(`${INSTANCE_MANAGER_URL}/internal/status/${id}`, { headers: await cabeceraInterna(), signal: AbortSignal.timeout(5000) })
             .then((r) => r.json()).catch(() => ({}));
 
         let mensaje = 'Reconexión iniciada. Puede tardar unos segundos.';

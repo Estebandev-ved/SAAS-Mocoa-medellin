@@ -1,6 +1,7 @@
 const axios = require('axios');
 const db = require('../../db/config');
 
+const { cabeceraInterna } = require('../../db/claveInterna');
 const INSTANCE_MANAGER_URL = process.env.INSTANCE_MANAGER_URL || 'http://localhost:3001';
 
 async function campaignWorker(queue) {
@@ -49,7 +50,7 @@ async function campaignWorker(queue) {
           negocio_id: negocioId,
           numero: cliente.whatsapp,
           mensaje: campaña.mensaje
-        });
+        }, { headers: await cabeceraInterna() });
         
         await delay(2000 + Math.random() * 3000);
         

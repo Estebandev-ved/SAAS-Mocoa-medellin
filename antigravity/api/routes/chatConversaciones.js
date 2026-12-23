@@ -9,6 +9,7 @@ const { verificarAuth } = require('../middleware/auth');
 // original tampoco cubría esto y nunca se montaba en index.js.
 router.use(verificarAuth);
 
+const { cabeceraInterna } = require('../../db/claveInterna');
 const INSTANCE_MANAGER_URL = process.env.INSTANCE_MANAGER_URL || 'http://localhost:3001';
 const MENSAJES_POR_CONVERSACION = 50;
 
@@ -97,7 +98,7 @@ router.post('/conversaciones/:id/mensaje', async (req, res) => {
                     negocio_id: req.negocioId,
                     numero: numeroCliente.startsWith('+') ? numeroCliente : `+${numeroCliente}`,
                     mensaje
-                }, { timeout: 5000 });
+                }, { headers: await cabeceraInterna(), timeout: 5000 });
                 enviado = true;
             } catch (err) {
                 console.error('[Chat] Error enviando por WhatsApp (mensaje sí quedó guardado):', err.message);

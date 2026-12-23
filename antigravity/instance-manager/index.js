@@ -2,6 +2,7 @@ require('dotenv').config({ path: require('path').resolve(__dirname, '../.env') }
 const express = require('express');
 const cors = require('cors');
 const instanceManager = require('./InstanceManager');
+const { exigirClaveInterna } = require('../db/claveInterna');
 const { handleMessage } = require('./handlers/messageHandler');
 const monitor = require('./monitor');
 const { setSocketIO } = require('./socketEmitter');
@@ -52,6 +53,9 @@ socket.on('connect_error', (err) => {
 socket.on('disconnect', (reason) => {
   console.log('[Instance Manager] Socket desconectado:', reason);
 });
+
+// El servicio tiene dirección pública (por el webhook de Meta): las rutas internas exigen la clave compartida.
+app.use('/internal', exigirClaveInterna());
 
 app.post('/internal/start/:negocioId', async (req, res) => {
   try {

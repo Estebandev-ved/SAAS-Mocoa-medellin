@@ -3,6 +3,7 @@ const router = express.Router();
 const db = require('../../db/config');
 const { verificarAuth } = require('../middleware/auth');
 
+const { cabeceraInterna } = require('../../db/claveInterna');
 const INSTANCE_MANAGER_URL = process.env.INSTANCE_MANAGER_URL || 'http://localhost:3001';
 
 router.use(verificarAuth);
@@ -25,7 +26,7 @@ router.get('/status', async (req, res) => {
         let instancePhone = null;
 
         try {
-            const response = await fetch(`${INSTANCE_MANAGER_URL}/internal/status/${req.negocioId}`);
+            const response = await fetch(`${INSTANCE_MANAGER_URL}/internal/status/${req.negocioId}`, { headers: await cabeceraInterna() });
             if (response.ok) {
                 const imStatus = await response.json();
                 instanceConnected = imStatus.connected || false;
@@ -59,7 +60,7 @@ router.post('/connect', async (req, res) => {
         );
 
         if (negocios[0]?.whatsapp_conectado) {
-            const statusRes = await fetch(`${INSTANCE_MANAGER_URL}/internal/status/${req.negocioId}`).catch(() => null);
+            const statusRes = await fetch(`${INSTANCE_MANAGER_URL}/internal/status/${req.negocioId}`, { headers: await cabeceraInterna() }).catch(() => null);
             if (statusRes?.ok) {
                 const st = await statusRes.json();
                 if (st.connected) {
@@ -71,7 +72,7 @@ router.post('/connect', async (req, res) => {
         try {
             const response = await fetch(`${INSTANCE_MANAGER_URL}/internal/start/${req.negocioId}`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' }
+                headers: { 'Content-Type': 'application/json', ...await cabeceraInterna() }
             });
 
             if (!response.ok) {
@@ -93,7 +94,7 @@ router.post('/connect', async (req, res) => {
 router.post('/disconnect', async (req, res) => {
     try {
         try {
-            await fetch(`${INSTANCE_MANAGER_URL}/internal/stop/${req.negocioId}`, { method: 'POST' });
+            await fetch(`${INSTANCE_MANAGER_URL}/internal/stop/${req.negocioId}`, { method: 'POST', headers: await cabeceraInterna() });
         } catch {}
 
         await db.execute(
@@ -111,7 +112,7 @@ router.post('/disconnect', async (req, res) => {
 router.get('/qr', async (req, res) => {
     try {
         try {
-            const response = await fetch(`${INSTANCE_MANAGER_URL}/internal/status/${req.negocioId}`);
+            const response = await fetch(`${INSTANCE_MANAGER_URL}/internal/status/${req.negocioId}`, { headers: await cabeceraInterna() });
             if (response.ok) {
                 const status = await response.json();
                 if (status.qr) {
