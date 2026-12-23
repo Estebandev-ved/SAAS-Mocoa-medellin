@@ -3,9 +3,12 @@
 // "automático". Etapas por cada ciclo (cada una se manda UNA sola vez):
 //   faltan_3  quedan 2 o 3 días     faltan_1  queda 1 día
 //   vencio    venció hace menos de 3 días     ultimo  venció hace 3 a 6 días (último aviso)
-// Canales: correo (llega aunque el negocio no tenga bot, como la Caja), WhatsApp del negocio (si está
-// conectado) y la notificación del panel. Quien canceló a propósito no recibe avisos.
+// Canales: correo (llega aunque el negocio no tenga bot, como la Caja), WhatsApp (desde el número que el admin
+// conecta en Admin → Avisos; sin él, el del propio negocio) y la notificación del panel. El admin apaga etapas y
+// canales o cambia los textos desde esa pantalla (`deps.config`). Quien canceló a propósito no recibe avisos.
 const { calcularEstado } = require('./billing');
+const { rellenar } = require('./avisosPlataforma');
+const { getPlan } = require('../../config/planConfig');
 
 const HORA = 3600000;
 const DIA = 24 * HORA;
@@ -49,30 +52,34 @@ function escapar(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-function construirAviso({ nombre, etapa, dias, esPrueba }, url) {
-    const que = esPrueba ? 'tu prueba gratis' : 'tu plan';
+// Textos de siempre. El admin puede escribir los suyos por etapa con las mismas variables.
+const PLANTILLAS_BASE = {
+    faltan_3: 'Hola {nombre}, {que} vence en {dias} días. Renuévalo hoy y sigues sin interrupciones.',
+    faltan_1: 'Hola {nombre}, {que} vence en 1 día. Renuévalo hoy y sigues sin interrupciones.',
+    vencio: 'Hola {nombre}, {que} acaba de vencer y tu cuenta quedó en pausa. Renueva y sigues justo donde lo dejaste.',
+    ultimo: 'Hola {nombre}, {que} venció hace unos días. Cuando quieras, renueva y sigues justo donde lo dejaste.',
+};
+
+const fechaCorta = (f) => (f ? new Date(f).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', timeZone: 'America/Bogota' }) : '');
+
+function construirAviso({ nombre, plan, etapa, dias, fin, esPrueba }, url, plantilla = '') {
     const Que = esPrueba ? 'Tu prueba gratis' : 'Tu plan';
-    const saludo = `Hola ${nombre || ''}`.trim() + ',';
     let titulo;
-    let cuerpo;
-    if (etapa === 'faltan_3' || etapa === 'faltan_1') {
-        const plural = dias === 1 ? '' : 's';
-        titulo = `${Que} vence en ${dias} día${plural}`;
-        cuerpo = `${que} vence en ${dias} día${plural}. Renuévalo hoy y sigues sin interrupciones.`;
-    } else if (etapa === 'vencio') {
-        titulo = `${Que} venció`;
-        cuerpo = `${que} acaba de vencer y tu cuenta quedó en pausa. Renueva y sigues justo donde lo dejaste.`;
-    } else {
-        titulo = 'Tu cuenta sigue en pausa';
-        cuerpo = `${que} venció hace unos días. Cuando quieras, renueva y sigues justo donde lo dejaste.`;
-    }
-    const texto = `${saludo} ${cuerpo}`;
+    if (etapa === 'faltan_3' || etapa === 'faltan_1') titulo = `${Que} vence en ${dias} día${dias === 1 ? '' : 's'}`;
+    else if (etapa === 'vencio') titulo = `${Que} venció`;
+    else titulo = 'Tu cuenta sigue en pausa';
+
+    const usada = plantilla || PLANTILLAS_BASE[etapa];
+    const texto = rellenar(usada, {
+        nombre: nombre || '', que: esPrueba ? 'tu prueba gratis' : 'tu plan', dias, enlace: url,
+        plan: plan ? getPlan(plan).nameEs : '', fecha: fechaCorta(fin),
+    });
     const html = `<div style="font-family:system-ui,Arial,sans-serif;max-width:520px;margin:auto;padding:24px;color:#111">`
         + `<h2 style="margin:0 0 12px">${escapar(titulo)}</h2>`
-        + `<p style="line-height:1.5">${escapar(texto)}</p>`
+        + `<p style="line-height:1.5;white-space:pre-line">${escapar(texto)}</p>`
         + `<p><a href="${escapar(url)}" style="display:inline-block;background:#E53935;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">Renovar ahora</a></p>`
         + `<p style="color:#666;font-size:13px">Si ya pagaste, ignora este mensaje.</p></div>`;
-    return { titulo, texto, html };
+    return { titulo, texto, html, conEnlace: usada.includes('{enlace}') };
 }
 
 let avisoSmtpDado = false;
@@ -91,10 +98,10 @@ async function conRenovacionAutomatica(db) {
 
 // Todo lo externo llega por `deps` para poder probarlo sin base de datos ni envíos reales.
 async function revisarRenovaciones(deps) {
-    const { db, yaSeNotifico, registrarNotificacion, enviarWhatsApp, enviarCorreo, urlApp, ahora = () => new Date() } = deps;
+    const { db, yaSeNotifico, registrarNotificacion, enviarWhatsApp, enviarCorreo, urlApp, config = null, ahora = () => new Date() } = deps;
     const [negocios] = await db.execute(
-        `SELECT id, nombre, email_dueno, whatsapp, plan, suscripcion_activa, suscripcion_inicio, suscripcion_fin, trial_hasta
-         FROM negocios WHERE activo = 1 AND rol = 'negocio'`
+        `SELECT id, nombre, email_dueno, whatsapp, numero_whatsapp, plan, suscripcion_activa, suscripcion_inicio, suscripcion_fin, trial_hasta
+         FROM negocios WHERE activo = 1 AND rol = 'negocio' AND COALESCE(suspendido, 0) = 0`
     );
     const resumen = { revisados: negocios.length, avisados: 0 };
     const automaticos = await conRenovacionAutomatica(db);
@@ -103,21 +110,29 @@ async function revisarRenovaciones(deps) {
         try {
             const aviso = etapaDeAviso(n, ahora());
             if (!aviso) continue;
+            if (config?.etapas?.[aviso.etapa] === false) continue;
             const previo = aviso.etapa === 'faltan_3' || aviso.etapa === 'faltan_1';
             if (previo && !aviso.esPrueba && automaticos.has(Number(n.id))) continue;
             const ref = refAviso(n.id, aviso.fin, aviso.etapa);
             if (await yaSeNotifico(n.id, 'renovacion_plan', ref)) continue;
 
-            const { titulo, texto, html } = construirAviso({ nombre: n.nombre, ...aviso }, urlApp);
-            const correo = await enviarCorreo({ para: n.email_dueno, asunto: titulo, texto: `${texto}\n\nRenovar: ${urlApp}`, html });
+            const { titulo, texto, html, conEnlace } = construirAviso(
+                { nombre: n.nombre, plan: n.plan, ...aviso }, urlApp, config?.plantillas?.[aviso.etapa]);
+            const correo = config?.canal_correo === false
+                ? { ok: false, motivo: 'apagado' }
+                : await enviarCorreo({ para: n.email_dueno, asunto: titulo, texto: conEnlace ? texto : `${texto}\n\nRenovar: ${urlApp}`, html });
             if (!correo.ok && correo.motivo === 'sin_smtp' && !avisoSmtpDado) {
                 avisoSmtpDado = true;
                 console.warn('[Renovación] SMTP_USER/SMTP_PASS sin configurar: los avisos de renovación solo salen por WhatsApp y por el panel. Configúralos para que lleguen por correo.');
             }
-            const whatsapp = n.whatsapp ? await enviarWhatsApp(n.id, n.whatsapp, `⏰ ${texto}\n${urlApp}`) : false;
+            const conNumero = n.whatsapp || n.numero_whatsapp;
+            const whatsapp = conNumero && config?.canal_whatsapp !== false
+                ? await enviarWhatsApp(n.id, conNumero, conEnlace ? `⏰ ${texto}` : `⏰ ${texto}\n${urlApp}`, n)
+                : false;
 
             await registrarNotificacion(n.id, 'renovacion_plan', titulo, texto, ref, {
                 etapa: aviso.etapa, dias: aviso.dias, enviado_correo: !!correo.ok, enviado_whatsapp: !!whatsapp,
+                motivo_correo: correo.ok ? null : correo.motivo,
             });
             resumen.avisados += 1;
             console.log(`[Renovación] Aviso ${aviso.etapa}: negocio ${n.id} (correo: ${correo.ok ? 'sí' : correo.motivo}, whatsapp: ${whatsapp ? 'sí' : 'no'})`);
@@ -128,4 +143,4 @@ async function revisarRenovaciones(deps) {
     return resumen;
 }
 
-module.exports = { etapaDeAviso, refAviso, construirAviso, revisarRenovaciones };
+module.exports = { etapaDeAviso, refAviso, construirAviso, revisarRenovaciones, PLANTILLAS_BASE };

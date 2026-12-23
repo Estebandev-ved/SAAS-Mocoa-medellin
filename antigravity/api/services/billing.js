@@ -122,6 +122,14 @@ function validarCompra(n, plan) {
     return null;
 }
 
+// Aviso al dueño de la plataforma de que entró plata. Aparte (se puede cambiar en las pruebas) y sin esperar:
+// el pago ya quedó aplicado y la pasarela no debe aguardar a un correo.
+const avisos = {
+    pagoRecibido: (datos) => {
+        require('./avisosPlataforma').avisarPago(datos).catch((e) => console.error('[Billing] Aviso de pago:', e.message));
+    },
+};
+
 // ===== Activación de plan =====
 // Único punto donde un pago (real o de prueba) cambia el plan del negocio.
 // `fin` (opcional) fija el fin del ciclo cuando la pasarela ya lo decidió: con una suscripción recurrente de
@@ -196,6 +204,9 @@ async function activarPlan(negocioId, plan, { metodo = 'emulado', stripeSubId = 
         conn.release();
     }
 
+    // Los pagos de prueba no mueven plata: no se avisan.
+    if (metodo !== 'emulado') avisos.pagoRecibido({ negocioId, plan, monto: planData.price, factura: numero });
+
     return { invoiceNum: numero, nuevoFin: fin, monto: planData.price };
 }
 
@@ -230,6 +241,7 @@ module.exports = {
     planValido,
     validarCompra,
     activarPlan,
+    avisos,
     stripeSubIdDe,
     stripeCancelarAlFinal,
 };

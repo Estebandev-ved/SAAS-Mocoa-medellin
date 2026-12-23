@@ -2,6 +2,13 @@
 
 ---
 
+## Avances 2026-12-22 (2): avisos a los clientes por WhatsApp y correo, y aviso de pagos (sin publicar)
+- [x] **Admin → «Avisos»** (`/admin/avisos`, `AdminAvisos.jsx`; API `/api/admin/avisos`): conectar con QR el WhatsApp del administrador (el mismo bot), escribirles a los clientes (por vencer / vencidos / todos, máx. 50, con pausa entre mensajes), prueba a uno mismo e historial. En la ficha del cliente, botón «Enviarle un aviso».
+- [x] **Avisos de vencimiento** salen del número del administrador (si está desconectado, del bot del negocio); etapas, canales y textos se cambian en esa pantalla. Antes salían del bot de cada cliente, así que las cuentas de caja no recibían WhatsApp. Las cuentas suspendidas ya no reciben.
+- [x] **Aviso al dueño cuando entra un pago** (Efipay, Stripe y renovaciones), cuando falla un cobro o llega uno sin negocio: WhatsApp, correo, panel y push.
+- [x] Por defecto el número de avisos **no contesta con IA** («Este número solo manda avisos»), las respuestas de clientes quedan en el historial y los bots no se contestan entre sí (`instance-manager/services/ecoBots.js`).
+- Verificado: 336/336 pruebas (12 nuevas en `test/unit/avisosPlataforma.test.js`), build del frontend, y la pantalla vista en computador y celular con una API de prueba y datos inventados. **No probado con WhatsApp, correo ni Efipay reales.** Sin commit.
+
 ## Avances 2026-12-22: panel de admin, acciones que no hacían nada (sin publicar)
 - [x] **Cambiar el plan de tu propia cuenta no hacía nada** y aun así decía «Plan actualizado»: la API excluía las cuentas con rol admin. Ahora se guarda, la cuenta propia queda activa (si no tiene un ciclo pagado ni cobro en Efipay) y el menú se actualiza solo. Lógica en `api/services/adminCuentas.js`.
 - [x] **Suspender no cortaba nada**: ahora bloquea inicio de sesión, API, caja, bot (WhatsApp, Instagram, Telegram) y envíos automáticos (`api/services/suspension.js`).
@@ -151,7 +158,8 @@
 - [ ] Idea sin implementar: "recordar este dispositivo 30 días".
 
 ## 📅 Plan para Hoy: 2026-12-23
-P1. [ ] **Publicar el arreglo del panel de admin** (ya en commit, sin push): push a `caja-emprendedor` (Railway) y **Promote to Production** en Vercel. El push sube también los 3 commits anteriores que estaban pendientes (cobros, términos, calendario de Instagram). Si `instance-manager` corre como servicio aparte, redesplegarlo (sin eso la suspensión no frena el bot). La columna `suspendido` se crea sola al arrancar.
+P0. [ ] **Publicar y encender «Avisos»** (ver «Avances 2026-12-22 (2)»): commit y push a `caja-emprendedor` (Railway: API **e instance-manager**) y Promote en Vercel. En Railway, `SMTP_USER`/`SMTP_PASS` (sin eso no sale correo) y revisar `FRONTEND_URL` (es el enlace que llega en los avisos). Luego Admin → Avisos: conectar el WhatsApp (ideal un número del negocio), poner en «Mi WhatsApp» un número distinto al que envía y mandar la prueba.
+P1. [ ] **Terminar de publicar el panel de admin**: el 22 dic se hizo push y Railway desplegó bien API, instance-manager y cola (`/health` responde). **Falta Promote to Production en Vercel** (commit `6423ac4`). Sin revisar en los logs de Railway que se haya creado la columna `suspendido`.
 P2. [ ] Ya publicado: cambiar tu propio plan y confirmar que aparecen sus funciones; **suspender las cuentas demo viejas** (`demo_*`), que se crearon con una clave fija antigua y siguen activas.
 A. [ ] **Dejar andando el cobro automático de Efipay** (lo hace el socio, ver el último punto de «Avances 2026-12-19»): migración de las 2 tablas, webhook y URLs de retorno de los 5 planes, gracia de 3 días, y **primer cobro real** con el plan de $20.000 o uno de prueba. Después, revisar `eventos_efipay` y la factura.
 B. [ ] **Publicar lo de Efipay** (commit en `caja-emprendedor` → Railway) junto con lo pendiente de abajo; no antes de A, porque sin las tablas el checkout de Efipay responde `EFIPAY_SIN_MIGRAR`.

@@ -2,7 +2,7 @@
 // en el entorno, TODO queda apagado: no se envía nada y nada se rompe.
 const crypto = require('crypto');
 
-const EVENTOS = new Set(['nuevo_pedido', 'pedido_confirmado']);
+const EVENTOS = new Set(['nuevo_pedido', 'pedido_confirmado', 'pago_recibido']);
 
 function vapidConfigurado(env = process.env) {
     return Boolean(env.PUSH_VAPID_PUBLIC_KEY && env.PUSH_VAPID_PRIVATE_KEY);
@@ -19,6 +19,10 @@ function construirPayload(evento, data = {}) {
     const total = formatoCOP(data.total);
     const num = data.numero_pedido ? `#${data.numero_pedido}` : '';
     const cliente = data.cliente_nombre || 'Un cliente';
+    // Solo para el administrador de la plataforma: entró (o falló) el cobro de un cliente.
+    if (evento === 'pago_recibido') {
+        return { title: data.titulo || '💸 Entró un pago', body: data.texto || '', tag: `pago-${data.titulo || 'x'}`, url: '/admin/avisos' };
+    }
     if (evento === 'pedido_confirmado') {
         return {
             title: '💰 Pago confirmado',

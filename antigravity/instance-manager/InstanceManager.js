@@ -1,5 +1,6 @@
 const BotInstance = require('./BotInstance');
 const db = require('../db/config');
+const eco = require('./services/ecoBots');
 
 class InstanceManager {
   constructor() {
@@ -211,7 +212,13 @@ class InstanceManager {
     if (!instance || !instance.isConnected()) {
       throw new Error(`Negocio ${negocioId} no está conectado`);
     }
+    eco.registrar(instance.getPhoneNumber(), numero, texto);
     return instance.sendMessage(numero, texto);
+  }
+
+  // ¿Este texto acaba de salir de otro bot de este servidor hacia el número de `negocioId`?
+  esEnvioInterno(negocioId, remitente, texto) {
+    return eco.esEco(remitente, this.instances.get(negocioId)?.getPhoneNumber(), texto);
   }
 
   async sendButtons(negocioId, numero, texto, botones) {

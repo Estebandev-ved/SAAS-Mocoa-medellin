@@ -269,6 +269,11 @@ export default function AdminNegocio() {
           Regalar un mes
         </Button>
         {!negocio.es_admin && (
+          <Button variant="ghost" onClick={() => navigate(`/admin/avisos?negocio=${negocio.id}`)}>
+            Enviarle un aviso
+          </Button>
+        )}
+        {!negocio.es_admin && (
           <Button
             variant={negocio.suspendido ? 'primary' : 'danger'}
             onClick={() => setShowSuspenderModal(true)}

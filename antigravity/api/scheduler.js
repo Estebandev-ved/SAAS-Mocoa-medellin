@@ -4,6 +4,7 @@ const { procesarEsperas, revisarInactivos } = require('./services/flujosEjecucio
 const { isAutomationActive, yaSeNotifico, registrarNotificacion, enviarWhatsApp } = require('./services/automationsService');
 const renovacion = require('./services/renovacion');
 const { enviarCorreo } = require('./services/correo');
+const avisosPlataforma = require('./services/avisosPlataforma');
 
 // Scheduler liviano en proceso (mismo patrón que el setInterval de stats de
 // agentes que ya existía en index.js) — sin dependencias nuevas ni un
@@ -191,16 +192,20 @@ async function revisarRecuperacionPedidos() {
     }
 }
 
-// Avisa al dueño (correo + WhatsApp si el negocio lo tiene + notificación del panel) 3 días y 1 día
+// Avisa al dueño (correo + WhatsApp + notificación del panel) 3 días y 1 día
 // antes de que venza su plan o su prueba, el día que vence y como último aviso unos días después.
 // Quien paga con suscripción de Efipay se renueva solo y no recibe los avisos previos (ver services/renovacion.js);
 // para el resto (pago único, prueba gratis) esto es lo que automatiza la renovación.
 // La lógica vive en services/renovacion.js (probada en test/unit/renovacion.test.js).
 async function revisarRenovaciones() {
     try {
+        const config = await avisosPlataforma.leerConfig();
         await renovacion.revisarRenovaciones({
-            db, yaSeNotifico, registrarNotificacion, enviarWhatsApp, enviarCorreo,
-            urlApp: `${(process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '')}/suscripcion`,
+            db, yaSeNotifico, registrarNotificacion, enviarCorreo, config,
+            // Sale del WhatsApp del administrador; si no está disponible, del bot del propio negocio.
+            enviarWhatsApp: async (id, numero, mensaje, negocio) =>
+                (await avisosPlataforma.enviarWhatsAppACliente(negocio || { id, whatsapp: numero }, mensaje, { config })).ok,
+            urlApp: avisosPlataforma.urlSuscripcion(),
         });
     } catch (error) {
         console.error('[Scheduler] Error en revisarRenovaciones:', error.code || error.message);

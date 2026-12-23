@@ -282,10 +282,11 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // Le dice al dueño que no se pudo cobrar (correo + WhatsApp + panel), una sola vez por periodo de gracia.
 // Efipay reintenta solo; el aviso es para que revise su tarjeta antes de que se acabe la gracia.
 async function avisarCobroFallido(negocioId, graciaHasta) {
-    const { yaSeNotifico, registrarNotificacion, enviarWhatsApp } = require('./automationsService');
+    const { yaSeNotifico, registrarNotificacion } = require('./automationsService');
     const { enviarCorreo } = require('./correo');
+    const plataforma = require('./avisosPlataforma');
 
-    const [rows] = await db.execute('SELECT nombre, email_dueno, whatsapp FROM negocios WHERE id = ?', [negocioId]);
+    const [rows] = await db.execute('SELECT nombre, email_dueno, whatsapp, numero_whatsapp FROM negocios WHERE id = ?', [negocioId]);
     const n = rows[0];
     if (!n) return false;
 
@@ -300,16 +301,33 @@ async function avisarCobroFallido(negocioId, graciaHasta) {
         + `<h2 style="margin:0 0 12px">${esc(titulo)}</h2><p style="line-height:1.5">${esc(texto)}</p>`
         + `<p><a href="${esc(url)}" style="display:inline-block;background:#E53935;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">Ver mi suscripción</a></p></div>`;
 
-    const correo = await enviarCorreo({ para: n.email_dueno, asunto: titulo, texto: `${texto}\n\n${url}`, html });
-    const whatsapp = n.whatsapp ? await enviarWhatsApp(negocioId, n.whatsapp, `⚠️ ${texto}\n${url}`) : false;
+    const config = await plataforma.leerConfig();
+    const correo = config.canal_correo ? await enviarCorreo({ para: n.email_dueno, asunto: titulo, texto: `${texto}\n\n${url}`, html }) : { ok: false };
+    const whatsapp = config.canal_whatsapp
+        ? (await plataforma.enviarWhatsAppACliente({ ...n, id: negocioId }, `⚠️ ${texto}\n${url}`, { config })).ok
+        : false;
+    await plataforma.avisarAlAdmin({
+        titulo: 'Falló el cobro de un cliente',
+        texto: `⚠️ No se pudo cobrar a ${n.nombre || `el negocio ${negocioId}`} (${n.email_dueno}). Efipay reintenta hasta el ${limite}.`,
+        referencia: ref,
+    });
     await registrarNotificacion(negocioId, 'cobro_fallido', titulo, texto, ref, {
         gracia_hasta: graciaHasta.toISOString(), enviado_correo: !!correo?.ok, enviado_whatsapp: !!whatsapp,
     });
     return true;
 }
 
-// Se llama por `avisos.cobroFallido` para poder cambiarlo en las pruebas sin enviar nada.
-const avisos = { cobroFallido: avisarCobroFallido };
+// Llegó un cobro aprobado que no se pudo atribuir a ningún negocio: se asigna a mano en Admin → Cobros.
+async function avisarPagoSinNegocio(sub, planData) {
+    return require('./avisosPlataforma').avisarAlAdmin({
+        titulo: 'Entró un pago sin negocio asignado',
+        texto: `💸 Entró un cobro del plan ${planData.nameEs} (${sub.subscriber?.email || 'correo no disponible'}) que no coincide con ninguna cuenta. Asígnalo en Admin → Cobros Efipay.`,
+        referencia: `sin-negocio-${sub.id}-${String(sub.ends_at || '').slice(0, 10)}`,
+    });
+}
+
+// Se llaman por `avisos.*` para poder cambiarlos en las pruebas sin enviar nada.
+const avisos = { cobroFallido: avisarCobroFallido, pagoSinNegocio: avisarPagoSinNegocio };
 
 // Se acabó el servicio (gracia agotada, tarjeta inservible, cancelación que llegó a su fin).
 async function aplicarCorte(ctx) {
@@ -366,6 +384,14 @@ async function procesarEvento(json) {
     if (!encontrado) {
         await registrarEvento(eventId, clave, subId, null, 'sin_negocio', json);
         console.warn(`[Efipay] Evento ${clave} sin negocio asignable (suscriptor ${sub.subscriber?.email || '?'}, plan ${planData.id}). Guardado en eventos_efipay para asignarlo a mano.`);
+        // Entró plata que no sabemos de quién es: el administrador debe asignarla.
+        if (EVENTOS_DE_COBRO.includes(clave) && pagoAprobado(json)) {
+            try {
+                await avisos.pagoSinNegocio(sub, planData);
+            } catch (err) {
+                console.error('[Efipay] No se pudo avisar del pago sin negocio:', err.code || err.message);
+            }
+        }
         return { ignorado: 'sin negocio' };
     }
 

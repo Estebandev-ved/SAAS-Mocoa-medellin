@@ -7,6 +7,7 @@ const { registrarRespuesta: registrarEncuesta } = require('./encuesta');
 const { enviarFotosProductos } = require('./fotos');
 const flujos = require('../../api/services/flujosEjecucion');
 const { estaSuspendido } = require('../../api/services/suspension');
+const avisosPlataforma = require('../../api/services/avisosPlataforma');
 
 async function handleMessage(sock, msg, negocioId) {
     try {
@@ -73,6 +74,15 @@ async function handleMessage(sock, msg, negocioId) {
 
         // Cuenta suspendida: el bot no contesta ni guarda nada.
         if (await estaSuspendido(negocioId)) return;
+
+        // Con @lid el número visible no es el teléfono: Baileys lo trae aparte.
+        const telefonoRemitente = (esLid && String(msg.key.remoteJidAlt || '').split('@')[0].split(':')[0]) || numeroResuelto;
+
+        // Aviso que acaba de mandar otro bot de la plataforma: contestarlo sería hablar entre bots.
+        if (instanceManager.esEnvioInterno(negocioId, telefonoRemitente, texto)) return;
+
+        // Número de la plataforma: puede que solo mande avisos, o que sea un cliente contestando uno.
+        if (await avisosPlataforma.atenderEntrante(negocioId, telefonoRemitente, texto)) return;
 
         console.log(`[Handler] Mensaje de ${numero} (jid: ${jid}) en negocio ${negocioId}: ${texto?.substring(0, 50)}`);
 

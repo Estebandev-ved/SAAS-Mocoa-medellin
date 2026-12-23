@@ -123,6 +123,11 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async
                     await db.execute(`UPDATE negocios SET suscripcion_fin = ?, suscripcion_activa = 1 WHERE id = ?`, [fin, negocioId]);
                     await db.execute(`UPDATE suscripciones SET pago_fin = ?, estado = 'activa' WHERE stripe_sub_id = ?`, [fin, invoice.subscription]);
                     console.log(`[Stripe] Renovación exitosa: negocio ${negocioId}`);
+                    // El primer cobro ya lo avisa activarPlan; aquí solo las renovaciones.
+                    if (invoice.billing_reason === 'subscription_cycle') {
+                        const [[n]] = await db.execute('SELECT plan FROM negocios WHERE id = ?', [negocioId]);
+                        billing.avisos.pagoRecibido({ negocioId, plan: n?.plan, monto: invoice.amount_paid / 100, factura: invoice.id });
+                    }
                 }
             }
         }
@@ -272,6 +277,7 @@ app.use('/api/productos', productsRoutes);
 app.use('/api/usuarios', usuariosRoutes);
 app.use('/api/public/interesados', require('./routes/interesados'));
 app.use('/api/admin/prospectos', require('./routes/prospectos'));
+app.use('/api/admin/avisos', require('./routes/adminAvisos'));
 app.use('/api/admin', adminRoutes);
 app.use('/api/agentes', agentesRoutes);
 app.use('/api/domicilios', domiciliosRoutes);
