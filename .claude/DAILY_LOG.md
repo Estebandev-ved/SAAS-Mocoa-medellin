@@ -13,8 +13,10 @@
 - [x] Panel en producción ya sirve los letreros de vencida (comprobado en los archivos publicados).
 - [x] **Prueba de punta a punta** (base temporal y dobles locales de WhatsApp, correo y Efipay; ya borrada): avisos automáticos y a mano, letreros de admin y cliente, pago simulado con webhook firmado (activa la cuenta, factura, aviso al admin, repetido ignorado, otro correo queda sin negocio) y smoke de Efipay, salud, ingreso y prospectos. Los links reales de los 5 planes abren con nombre y precio correctos.
 - [ ] 🔴 **Falta un pago REAL:** depende de las tablas y del webhook en Efipay (punto A). La prueba usó un aviso de pago simulado, no el de Efipay.
-- [x] **Recordatorio en la web antes de vencer** (subido a `caja-emprendedor`; promover el panel en Vercel): franja «Tu plan vence en N días» + «Renovar ahora» los 3 días previos (prueba y planes pagados sin cobro automático). Antes nada avisaba (la franja por socket nunca se emitía) y «Ya tienes este plan» impedía pagar por adelantado. Al pagar antes, el mes se cuenta desde ese día: no se suman los 1–3 días que quedaban. 347/347 pruebas y build.
-- La caja Neto+ solo avisa antes de vencer en la prueba gratis; en planes pagados falta.
+- [x] **Recordatorio en la web antes de vencer** (`5b0783d`, publicado en Railway y Vercel): franja «Tu plan vence en N días» + «Renovar ahora» los 3 días previos (prueba y planes pagados sin cobro automático). Antes nada avisaba (la franja por socket nunca se emitía) y «Ya tienes este plan» impedía pagar por adelantado. Al pagar antes, el mes se cuenta desde ese día: no se suman los 1–3 días que quedaban. 347/347 pruebas y build.
+- [x] La caja Neto+ también avisa 3 días antes a quien renueva a mano (`recordar_pago` en `caja.js`; nunca con cobro automático).
+- [ ] Caja: frenar a los trabajadores con PIN cuando el plan venció (en sesión aparte).
+- [ ] Caja: a quien tenía plan pagado y venció le sale «Se acabó tu prueba gratis».
 - En MariaDB 10.4 local, `migrate_all` falla sobre una base vacía (`schema.sql`, columnas TIMESTAMP); en MySQL 8 no.
 - Visto de paso: entrar a `/suscripcion?pagar=1` navegando dentro del panel no abría el cobro (cargando la dirección sí); el botón usa un enlace normal. Sospecha, sin confirmar: la transición de `AppShell` monta la pantalla dos veces.
 
@@ -174,7 +176,7 @@
 - [ ] Idea sin implementar: "recordar este dispositivo 30 días".
 
 ## 📅 Plan para Hoy: 2026-12-24
-L. [ ] **Terminar lo del link de Efipay** (ver «Avances 2026-12-23»): (1) Admin → Cobros Efipay: si dice que faltan las tablas, `RUN_MIGRATIONS_ON_START=true` en Railway y redesplegar; (2) confirmar con el socio el webhook en los 5 planes; (3) hacer un pago real por el link y ver que la cuenta se active; (4) ✅ Vercel promovido. Mientras (1)–(3) no estén, se pueden apagar en Admin → Avisos las etapas del día que vence y del último aviso.
+L. [ ] **Terminar lo del link de Efipay** (letreros y recordatorio ya publicados) (ver «Avances 2026-12-23»): (1) Admin → Cobros Efipay: si dice que faltan las tablas, `RUN_MIGRATIONS_ON_START=true` en Railway y redesplegar; (2) confirmar con el socio el webhook en los 5 planes; (3) hacer un pago real por el link y ver que la cuenta se active; (4) ✅ Vercel promovido. Mientras (1)–(3) no estén, se pueden apagar en Admin → Avisos las etapas del día que vence y del último aviso.
 P0. [ ] **Encender «Avisos»**, en este orden: (1) ✅ servicio de bots protegido y desplegado (`20a10ad`): `/internal/*` sin clave responde 401; la clave se genera sola en `platform_config`. Falta ver en el panel que la API sigue hablando con él (al conectar el WhatsApp debe salir el QR). En Railway, revisar que `SOCKET_SECRET` no sea el valor de ejemplo de `.env.example`; (2) ✅ Vercel en producción con `964180c`; (3) en Railway, `SMTP_USER`/`SMTP_PASS` y revisar `FRONTEND_URL`; (4) Admin → Avisos: conectar el WhatsApp, poner en «Mi WhatsApp» un número distinto al que envía y mandar la prueba.
 P1. [ ] Revisar en los logs de Railway que se haya creado la columna `suspendido` (el panel ya está publicado).
 P2. [ ] Ya publicado: cambiar tu propio plan y confirmar que aparecen sus funciones; **suspender las cuentas demo viejas** (`demo_*`), que se crearon con una clave fija antigua y siguen activas.

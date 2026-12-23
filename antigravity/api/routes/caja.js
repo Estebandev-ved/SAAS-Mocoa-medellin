@@ -10,7 +10,8 @@ const db = require('../../db/config');
 const { verificarAuth } = require('../middleware/auth');
 const { injectTenantId } = require('../middleware/tenant');
 const { hasFeature } = require('../../config/planConfig');
-const { calcularEstado } = require('../services/billing');
+const { calcularEstado, stripeSubIdDe } = require('../services/billing');
+const { porVencerDe } = require('../services/renovacion');
 
 const router = express.Router();
 
@@ -40,6 +41,28 @@ function estadoParaCaja(negocio, ahora = new Date()) {
         estado: ESTADO_CAJA[estado] || 'vencido',
         vigente_hasta: acceso_hasta ? new Date(acceso_hasta).toISOString() : null,
     };
+}
+
+// Desde cuántos días antes avisa renovacion.js (etapas «faltan 3» y «falta 1»).
+const DIAS_DE_AVISO = 3;
+const MS_DIA = 24 * 60 * 60 * 1000;
+
+// ¿La caja debe recordarle a esta cuenta que renueve? El criterio es el de porVencerDe: nunca a quien se le cobra solo.
+// Se pregunta como si ya faltaran 3 días porque el token dura 7: quien entra con 5 por delante también tiene que ver
+// la franja cuando llegue el momento (la caja cuenta los días con `vigente_hasta`). Ante un fallo no se pide pagar:
+// entrar a la caja no depende de este aviso.
+async function debeRecordarPago(negocioId, negocio, { pool, ahora, buscarStripe }) {
+    if (negocio.rol !== 'negocio') return false;   // igual que el panel: al administrador no se le cobra
+    const { acceso_hasta } = calcularEstado(negocio, ahora);
+    if (!acceso_hasta) return false;
+    const alAvisar = new Date(Math.max(ahora.getTime(), new Date(acceso_hasta).getTime() - DIAS_DE_AVISO * MS_DIA));
+    try {
+        const stripeSubId = await buscarStripe(negocioId);
+        return !!(await porVencerDe(pool, negocioId, negocio, { stripeSubId, ahora: alAvisar }));
+    } catch (error) {
+        console.warn(`[Caja] No se pudo saber si el negocio ${negocioId} paga a mano:`, error.code || error.message);
+        return false;
+    }
 }
 
 // Enlaces: cuentas de Antigravity que usan un negocio que YA existe en la caja (p. ej. el dueño, cuyos datos de
@@ -102,7 +125,8 @@ function huellaDeClave(secreto) {
 
 // Todo lo que hay que comprobar antes de hablar con la caja: configuración, plan, estado de la suscripción y a qué
 // negocio de la caja corresponde esta cuenta. Devuelve { fallo: { status, body } } o { token, negocioCaja, urlCaja }.
-async function prepararAcceso(req, { pool, env, ahora }) {
+// `buscarStripe` solo lo pasa quien abre la caja: las lecturas del panel no necesitan el recordatorio de pago.
+async function prepararAcceso(req, { pool, env, ahora, buscarStripe = null }) {
     const secreto = env.CAJA_JWT_SECRET;
     const urlCaja = env.CAJA_URL;
     if (!secreto || !urlCaja) {
@@ -125,7 +149,7 @@ async function prepararAcceso(req, { pool, env, ahora }) {
     }
 
     const [rows] = await pool.execute(
-        `SELECT suscripcion_activa, suscripcion_inicio, suscripcion_fin, trial_hasta
+        `SELECT suscripcion_activa, suscripcion_inicio, suscripcion_fin, trial_hasta, rol
          FROM negocios WHERE id = ?`,
         [id]
     );
@@ -133,7 +157,8 @@ async function prepararAcceso(req, { pool, env, ahora }) {
         return { fallo: { status: 404, body: { error: 'Negocio no encontrado', codigo: 'NEGOCIO_NO_EXISTE' } } };
     }
 
-    const { estado, vigente_hasta } = estadoParaCaja(rows[0], ahora());
+    const momento = ahora();
+    const { estado, vigente_hasta } = estadoParaCaja(rows[0], momento);
 
     const { negocioCaja, enlazado, reservado, permitido } = negocioEnCaja(id, req.negocio.email, env);
     if (!permitido) {
@@ -145,10 +170,13 @@ async function prepararAcceso(req, { pool, env, ahora }) {
     }
     if (enlazado !== undefined) console.log(`[Caja] Cuenta ${id} enlazada al negocio ${negocioCaja} de la caja`);
 
+    const recordar = !!buscarStripe && await debeRecordarPago(id, rows[0], { pool, ahora: momento, buscarStripe });
+
     // `renovar`: a dónde manda la caja a quien se le acabó la prueba (o el mes). Va dentro del token firmado para que
     // la caja no necesite saber la dirección del panel ni pueda mandar a otro sitio.
+    // `recordar_pago`: avisar antes de vencer (la caja no sabe si la cuenta se cobra sola).
     const token = jwt.sign(
-        { negocio_id: negocioCaja, nombre, plan, estado, vigente_hasta, renovar: urlRenovar(env) },
+        { negocio_id: negocioCaja, nombre, plan, estado, vigente_hasta, renovar: urlRenovar(env), ...(recordar && { recordar_pago: true }) },
         secreto,
         { algorithm: 'HS256', issuer: ISSUER, audience: AUDIENCE, expiresIn: duracion(env.CAJA_TOKEN_EXPIRA) }
     );
@@ -157,10 +185,10 @@ async function prepararAcceso(req, { pool, env, ahora }) {
 }
 
 // Fábrica para poder probar el handler sin base de datos ni servidor.
-function crearTokenHandler({ pool = db, env = process.env, ahora = () => new Date() } = {}) {
+function crearTokenHandler({ pool = db, env = process.env, ahora = () => new Date(), buscarStripe = stripeSubIdDe } = {}) {
     return async function emitirTokenCaja(req, res) {
         try {
-            const acceso = await prepararAcceso(req, { pool, env, ahora });
+            const acceso = await prepararAcceso(req, { pool, env, ahora, buscarStripe });
             if (acceso.fallo) return res.status(acceso.fallo.status).json(acceso.fallo.body);
             const { token, negocioCaja, urlCaja, secreto } = acceso;
 

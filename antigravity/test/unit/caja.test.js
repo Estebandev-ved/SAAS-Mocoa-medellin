@@ -143,6 +143,61 @@ test('sin CAJA_JWT_SECRET o CAJA_URL responde 503 y no cae a ningún secreto por
     }
 });
 
+// ---- Recordatorio de pago: la caja avisa antes de vencer solo a quien renueva a mano ----
+const DIA = 24 * 60 * 60 * 1000;
+const pagado = (dias, extra = {}) => ({
+    suscripcion_activa: 1, suscripcion_inicio: new Date(AHORA.getTime() - 20 * DIA),
+    suscripcion_fin: new Date(AHORA.getTime() + dias * DIA), trial_hasta: null, rol: 'negocio', ...extra,
+});
+
+// Devuelve los claims del token. `efipay`: tiene una suscripción recurrente viva; `stripe`: id de la de Stripe.
+async function claimsDe({ fila, efipay = false, stripe = null, falla = null } = {}) {
+    const pool = {
+        execute: async (sql) => {
+            if (!sql.includes('suscripciones_efipay')) return [[fila]];
+            if (falla) throw Object.assign(new Error('sin base'), { code: falla });
+            return [efipay ? [{ 1: 1 }] : []];
+        },
+    };
+    const handler = crearTokenHandler({ pool, env: ENV, ahora: () => AHORA, buscarStripe: async () => stripe });
+    const req = { negocio: { id: 42, nombre: 'Tienda de Ana', email: 'ana@tienda.test', plan: 'emprendedor' } };
+    const res = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } };
+    await handler(req, res);
+    assert.equal(res.statusCode, 200);
+    return jwt.verify(res.body.token, SECRETO);
+}
+
+test('recordar pago: plan pagado a mano que está por vencer lleva la marca', async () => {
+    assert.equal((await claimsDe({ fila: pagado(2) })).recordar_pago, true);
+});
+
+test('recordar pago: la marca va aunque falten más de 3 días, porque el token dura 7 y la caja cuenta los días', async () => {
+    assert.equal((await claimsDe({ fila: pagado(6) })).recordar_pago, true);
+    assert.equal((await claimsDe({ fila: pagado(20) })).recordar_pago, true);
+});
+
+test('recordar pago: nunca a quien tiene cobro automático (Efipay o Stripe)', async () => {
+    assert.equal((await claimsDe({ fila: pagado(2), efipay: true })).recordar_pago, undefined);
+    assert.equal((await claimsDe({ fila: pagado(2), stripe: 'sub_123' })).recordar_pago, undefined);
+    assert.equal((await claimsDe({ fila: pagado(6), efipay: true })).recordar_pago, undefined);
+});
+
+test('recordar pago: no a quien canceló, ya venció o administra la plataforma', async () => {
+    assert.equal((await claimsDe({ fila: pagado(2, { suscripcion_activa: 0 }) })).recordar_pago, undefined);
+    assert.equal((await claimsDe({ fila: pagado(-1) })).recordar_pago, undefined);
+    assert.equal((await claimsDe({ fila: pagado(2, { rol: 'admin' }) })).recordar_pago, undefined);
+});
+
+test('recordar pago: la tabla de Efipay sin crear no cuenta como cobro automático', async () => {
+    assert.equal((await claimsDe({ fila: pagado(2), falla: 'ER_NO_SUCH_TABLE' })).recordar_pago, true);
+});
+
+test('recordar pago: si no se puede saber cómo paga, entra a la caja igual y no se le pide pagar', async () => {
+    const claims = await claimsDe({ fila: pagado(2), falla: 'ECONNRESET' });
+    assert.equal(claims.estado, 'activo');
+    assert.equal(claims.recordar_pago, undefined);
+});
+
 // ---- Enlaces: una cuenta de Antigravity que usa un negocio que ya existe en la caja (sin mover datos) ----
 const { parsearEnlaces } = require('../../api/routes/caja');
 const negocioDelToken = async (opciones) => {
