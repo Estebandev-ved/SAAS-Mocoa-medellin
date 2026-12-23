@@ -128,6 +128,7 @@ async function clientes(adminId) {
             fin,
             dias: fin ? Math.ceil((new Date(fin).getTime() - Date.now()) / DIA) : null,
             ultimo_aviso: n.ultimo_aviso || null,
+            link_pago: cuentas.linkDePago(n),
         };
     });
 }

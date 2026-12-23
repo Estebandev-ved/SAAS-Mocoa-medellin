@@ -1,0 +1,81 @@
+.letrero-vencidas {
+  border: 1px solid var(--error);
+  border-left-width: 5px;
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 16px 20px;
+  margin-bottom: 24px;
+}
+
+/* La tabla de abajo puede hacer la página más ancha que la ventana: el letrero se queda en lo que se ve
+   (ventana menos el menú y los márgenes) para que el botón del enlace no quede escondido a la derecha. */
+@media (min-width: 769px) {
+  .letrero-vencidas { max-width: calc(100vw - 344px); }
+}
+
+.letrero-vencidas h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+  color: var(--error);
+}
+
+.letrero-vencidas p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.letrero-vencidas ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.letrero-vencidas li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+
+.letrero-quien {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+}
+
+.letrero-quien span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.letrero-botones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.letrero-copiar {
+  min-height: 40px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 8px;
+  background: var(--accent-primary);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.letrero-sin-link {
+  font-size: 12px;
+  color: var(--text-muted);
+}

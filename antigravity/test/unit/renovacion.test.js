@@ -158,3 +158,24 @@ test('revisarRenovaciones: si la tabla de suscripciones de Efipay no existe toda
     assert.deepStrictEqual(r, { revisados: 1, avisados: 1 });
     assert.strictEqual(registro.correos.length, 1);
 });
+
+test('a la cuenta vencida le llega el enlace de Efipay y con qué correo pagar; a la que le quedan días, el panel', async () => {
+    const { deps, registro } = montaje([
+        { id: 1, nombre: 'Vencida', email_dueno: 'v@x.co', whatsapp: '573001112233', ...vencida(5) },
+        { id: 2, nombre: 'Por vencer', email_dueno: 'p@x.co', whatsapp: '573009998877', ...pagada(20) },
+    ]);
+    const pedidos = [];
+    deps.linkDePago = (n) => { pedidos.push(n.id); return 'https://pagos.example/plan'; };
+    await revisarRenovaciones(deps);
+
+    assert.deepStrictEqual(pedidos, [1], 'a quien no ha vencido no se le cobra por adelantado');
+    const [vencido, porVencer] = ['v@x.co', 'p@x.co'].map((para) => registro.correos.find((c) => c.para === para));
+    for (const texto of [vencido.texto, registro.whatsapps.find((w) => w.id === 1).msg]) {
+        assert.ok(texto.includes('Paga aquí: https://pagos.example/plan'));
+        assert.ok(texto.includes('Paga con el correo v@x.co'));
+        assert.ok(!texto.includes(deps.urlApp));
+    }
+    assert.match(vencido.html, /href="https:\/\/pagos\.example\/plan"[^>]*>Pagar con Efipay</);
+    assert.ok(porVencer.texto.includes(deps.urlApp));
+    assert.ok(!porVencer.texto.includes('pagos.example'));
+});

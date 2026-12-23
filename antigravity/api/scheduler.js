@@ -206,6 +206,7 @@ async function revisarRenovaciones() {
             enviarWhatsApp: async (id, numero, mensaje, negocio) =>
                 (await avisosPlataforma.enviarWhatsAppACliente(negocio || { id, whatsapp: numero }, mensaje, { config })).ok,
             urlApp: avisosPlataforma.urlSuscripcion(),
+            linkDePago: require('./services/adminCuentas').linkDePago,
         });
     } catch (error) {
         console.error('[Scheduler] Error en revisarRenovaciones:', error.code || error.message);

@@ -2,12 +2,22 @@
 
 ---
 
-## Avances 2026-12-22 (2): avisos a los clientes por WhatsApp y correo, y aviso de pagos (sin publicar)
+## Avances 2026-12-23: letreros de suscripción vencida con pago por Efipay (sin publicar)
+- [x] **Cliente vencido:** franja fija arriba del panel («Tu suscripción venció» + «Pagar con Efipay»), no se puede cerrar; abre `/suscripcion?pagar=1` y de ahí pasa a Efipay (`BannersGlobales.jsx`). La caja ya tenía su aviso.
+- [x] **Admin:** letrero en Resumen y Suscripciones con cada cuenta vencida y «Copiar link de Efipay» del plan (`LetreroVencidas.jsx`; la API manda `link_pago` en `/api/admin/suscripciones`).
+- [x] **Antigravity los envía con el link de Efipay** (segunda sesión): a las cuentas vencidas, los avisos automáticos (etapas «vencio» y «ultimo») y los envíos a mano de Admin → Avisos llevan el Efipay de su plan y la línea «Paga con el correo X» (`textoConPago` en `avisosPlataforma.js`; en los envíos a mano se agrega aunque el texto no tenga `{enlace}`). Quien aún no vence sigue yendo a `/suscripcion`.
+- El automático solo cubre hasta 6 días después de vencer: a las vencidas de antes hay que escribirles desde Admin → Avisos → «Vencidos».
+- El letrero del admin se salía de la vista en ventanas medianas (la tabla ensancha la página, problema que ya estaba); quedó limitado al ancho visible. **La tabla sigue desbordando** a ~970 px.
+- Verificado: 344/344 pruebas, build del panel, eslint de los componentes tocados y las pantallas de Suscripciones y Avisos con una API de prueba y datos inventados. **No probado con Efipay, WhatsApp, correo ni producción.**
+- [ ] Publicar: el push sube la API; el panel en Vercel hay que promoverlo a mano.
+- Visto de paso: entrar a `/suscripcion?pagar=1` navegando dentro del panel no abría el cobro (cargando la dirección sí); el botón usa un enlace normal. Sospecha, sin confirmar: la transición de `AppShell` monta la pantalla dos veces.
+
+## Avances 2026-12-22 (2): avisos a los clientes por WhatsApp y correo, y aviso de pagos (publicado en Railway y Vercel)
 - [x] **Admin → «Avisos»** (`/admin/avisos`, `AdminAvisos.jsx`; API `/api/admin/avisos`): conectar con QR el WhatsApp del administrador (el mismo bot), escribirles a los clientes (por vencer / vencidos / todos, máx. 50, con pausa entre mensajes), prueba a uno mismo e historial. En la ficha del cliente, botón «Enviarle un aviso».
 - [x] **Avisos de vencimiento** salen del número del administrador (si está desconectado, del bot del negocio); etapas, canales y textos se cambian en esa pantalla. Antes salían del bot de cada cliente, así que las cuentas de caja no recibían WhatsApp. Las cuentas suspendidas ya no reciben.
 - [x] **Aviso al dueño cuando entra un pago** (Efipay, Stripe y renovaciones), cuando falla un cobro o llega uno sin negocio: WhatsApp, correo, panel y push.
 - [x] Por defecto el número de avisos **no contesta con IA** («Este número solo manda avisos»), las respuestas de clientes quedan en el historial y los bots no se contestan entre sí (`instance-manager/services/ecoBots.js`).
-- Verificado: 336/336 pruebas (12 nuevas en `test/unit/avisosPlataforma.test.js`), build del frontend, y la pantalla vista en computador y celular con una API de prueba y datos inventados. **No probado con WhatsApp, correo ni Efipay reales.** Sin commit.
+- Verificado: 336/336 pruebas (12 nuevas en `test/unit/avisosPlataforma.test.js`), build del frontend, y la pantalla vista en computador y celular con una API de prueba y datos inventados. **No probado con WhatsApp, correo ni Efipay reales.** Commit `964180c` subido: Railway desplegó API, instance-manager y cola; `/health` responde y `/api/admin/avisos` pide sesión.
 
 ## Avances 2026-12-22: panel de admin, acciones que no hacían nada (sin publicar)
 - [x] **Cambiar el plan de tu propia cuenta no hacía nada** y aun así decía «Plan actualizado»: la API excluía las cuentas con rol admin. Ahora se guarda, la cuenta propia queda activa (si no tiene un ciclo pagado ni cobro en Efipay) y el menú se actualiza solo. Lógica en `api/services/adminCuentas.js`.
@@ -157,9 +167,10 @@
 - [ ] Activar el 2FA en la cuenta real y guardar los códigos de respaldo.
 - [ ] Idea sin implementar: "recordar este dispositivo 30 días".
 
-## 📅 Plan para Hoy: 2026-12-23
-P0. [ ] **Publicar y encender «Avisos»** (ver «Avances 2026-12-22 (2)»): commit y push a `caja-emprendedor` (Railway: API **e instance-manager**) y Promote en Vercel. En Railway, `SMTP_USER`/`SMTP_PASS` (sin eso no sale correo) y revisar `FRONTEND_URL` (es el enlace que llega en los avisos). Luego Admin → Avisos: conectar el WhatsApp (ideal un número del negocio), poner en «Mi WhatsApp» un número distinto al que envía y mandar la prueba.
-P1. [ ] **Terminar de publicar el panel de admin**: el 22 dic se hizo push y Railway desplegó bien API, instance-manager y cola (`/health` responde). **Falta Promote to Production en Vercel** (commit `6423ac4`). Sin revisar en los logs de Railway que se haya creado la columna `suspendido`.
+## 📅 Plan para Hoy: 2026-12-24
+L. [ ] **Publicar los letreros y el envío del link de Efipay** (con commit, falta subirlo; ver «Avances 2026-12-23»): push (Railway) y promover en Vercel. Luego mandarse una prueba con una cuenta vencida y confirmar que el pago por el link activa la cuenta.
+P0. [ ] **Encender «Avisos»**, en este orden: (1) ✅ servicio de bots protegido y desplegado (`20a10ad`): `/internal/*` sin clave responde 401; la clave se genera sola en `platform_config`. Falta ver en el panel que la API sigue hablando con él (al conectar el WhatsApp debe salir el QR). En Railway, revisar que `SOCKET_SECRET` no sea el valor de ejemplo de `.env.example`; (2) ✅ Vercel en producción con `964180c`; (3) en Railway, `SMTP_USER`/`SMTP_PASS` y revisar `FRONTEND_URL`; (4) Admin → Avisos: conectar el WhatsApp, poner en «Mi WhatsApp» un número distinto al que envía y mandar la prueba.
+P1. [ ] Revisar en los logs de Railway que se haya creado la columna `suspendido` (el panel ya está publicado).
 P2. [ ] Ya publicado: cambiar tu propio plan y confirmar que aparecen sus funciones; **suspender las cuentas demo viejas** (`demo_*`), que se crearon con una clave fija antigua y siguen activas.
 A. [ ] **Dejar andando el cobro automático de Efipay** (lo hace el socio, ver el último punto de «Avances 2026-12-19»): migración de las 2 tablas, webhook y URLs de retorno de los 5 planes, gracia de 3 días, y **primer cobro real** con el plan de $20.000 o uno de prueba. Después, revisar `eventos_efipay` y la factura.
 B. [ ] **Publicar lo de Efipay** (commit en `caja-emprendedor` → Railway) junto con lo pendiente de abajo; no antes de A, porque sin las tablas el checkout de Efipay responde `EFIPAY_SIN_MIGRAR`.

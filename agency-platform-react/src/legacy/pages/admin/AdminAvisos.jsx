@@ -274,7 +274,7 @@ export default function AdminAvisos() {
             <details>
               <summary>{form.plantillas[etapa] ? 'Texto propio (ver o cambiar)' : 'Cambiar el texto'}</summary>
               <label className="campo">
-                <small>Vacío = este texto: «{base[etapa]}». Puedes usar {'{nombre} {plan} {que} {dias} {fecha} {enlace}'}.</small>
+                <small>Vacío = este texto: «{base[etapa]}». Puedes usar {'{nombre} {plan} {que} {dias} {fecha} {enlace}'}.{etapa === 'vencio' || etapa === 'ultimo' ? ' Aquí el enlace es el de Efipay de su plan y se agrega aunque no lo escribas.' : ''}</small>
                 <textarea
                   aria-label={`Texto de «${nombre}»`}
                   maxLength={1000}
@@ -379,7 +379,7 @@ export default function AdminAvisos() {
           <input type="text" maxLength={150} value={asunto} onChange={(e) => setAsunto(e.target.value)} placeholder="Un mensaje de Antigravity" />
         </label>
         <label className="campo">
-          Mensaje <small>{'{nombre}'}, {'{plan}'}, {'{fecha}'}, {'{dias}'} y {'{enlace}'} se cambian por los datos de cada cliente.</small>
+          Mensaje <small>{'{nombre}'}, {'{plan}'}, {'{fecha}'}, {'{dias}'} y {'{enlace}'} se cambian por los datos de cada cliente. A los vencidos les llega el link de Efipay de su plan, aunque no escribas {'{enlace}'}, y con qué correo pagar.</small>
           <textarea maxLength={1000} value={mensaje} onChange={(e) => setMensaje(e.target.value)} />
         </label>
 

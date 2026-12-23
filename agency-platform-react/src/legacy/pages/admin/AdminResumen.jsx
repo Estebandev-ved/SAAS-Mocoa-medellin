@@ -5,6 +5,7 @@ import Toast from '../../components/Toast';
 import Modal from '../../components/ui/Modal';
 import Button from '../../components/ui/Button';
 import VentasCajaResumen from './VentasCajaResumen';
+import LetreroVencidas from './LetreroVencidas';
 import { NOMBRE_PLAN, etiquetaEstado, formatoFecha, descargarCsv, mensajeError } from './adminUtils';
 import './AdminResumen.css';
 
@@ -118,6 +119,8 @@ export default function AdminResumen() {
         <h1>Resumen Global</h1>
         <p>Estado del sistema Antigravity</p>
       </div>
+
+      <LetreroVencidas />
 
       <VentasCajaResumen />
 

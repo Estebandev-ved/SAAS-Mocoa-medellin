@@ -135,6 +135,26 @@ test('el envío a mano rellena cada mensaje, hace pausa entre WhatsApps y deja e
     assert.equal(JSON.parse(estado.notificaciones[1].datos).motivo_whatsapp, 'sin_numero');
 });
 
+test('a un cliente vencido el envío a mano le agrega su enlace de Efipay, aunque el texto no lo pida', async () => {
+    sembrar();
+    const correos = [];
+    const whatsapps = [];
+    const vencida = { ...estado.negocios[1], valores: {}, link_pago: 'https://pagos.example/plan' };
+    await avisos.enviarAVarios(
+        { negocios: [vencida], canales: ['whatsapp', 'correo'], asunto: 'Tu plan', mensaje: 'Hola {nombre}', config: { remitente_id: 1 } },
+        {
+            enviarCorreo: async (m) => { correos.push(m); return { ok: true }; },
+            registrarNotificacion: registrar,
+            enviar: async (...a) => { whatsapps.push(a); return { ok: true }; },
+            esperar: async () => {},
+            url: 'https://x.co/suscripcion',
+        });
+    const esperado = `Hola Ana\n\nPaga aquí: https://pagos.example/plan\n\nPaga con el correo ${vencida.email_dueno} para que tu cuenta se active sola.`;
+    assert.equal(correos[0].texto, esperado);
+    assert.equal(whatsapps[0][2], esperado);
+    assert.match(correos[0].html, /href="https:\/\/pagos\.example\/plan"[^>]*>Pagar con Efipay</);
+});
+
 // ===== Respuestas de clientes =====
 
 async function conAvisoEnviado(config) {

@@ -98,6 +98,12 @@ function urlSuscripcion(env = process.env) {
     return `${(env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '')}/suscripcion`;
 }
 
+// El enlace de Efipay de un plan es el mismo para todos: el pago solo se asigna solo si lo hacen con el correo de la
+// cuenta. Por eso un aviso para pagar lleva siempre el enlace (aunque el texto no tenga {enlace}) y ese correo.
+function textoConPago(texto, url, correo, yaLlevaEnlace) {
+    return `${texto}${yaLlevaEnlace ? '' : `\n\nPaga aquí: ${url}`}\n\nPaga con el correo ${correo} para que tu cuenta se active sola.`;
+}
+
 /**
  * Manda un WhatsApp a un negocio desde el número de la plataforma. Sin número configurado, o si está
  * desconectado, y salvo que se pida `soloPlataforma`, sale por el bot del propio negocio (como antes).
@@ -151,14 +157,18 @@ async function enviarAVarios({ negocios, canales, asunto, mensaje, config }, dep
         for (let i = 0; i < negocios.length; i += 1) {
             const n = negocios[i];
             try {
-                const valores = { ...n.valores, nombre: n.nombre || '', enlace: url };
-                const texto = rellenar(mensaje, valores);
-                const titulo = rellenar(asunto, valores);
+                // A un cliente vencido (trae `link_pago`) se le manda el Efipay de su plan; a los demás, el panel.
+                const pago = n.link_pago || null;
+                const enlace = pago || url;
+                const valores = { ...n.valores, nombre: n.nombre || '', enlace };
                 const conEnlace = mensaje.includes('{enlace}');
+                const relleno = rellenar(mensaje, valores);
+                const texto = pago ? textoConPago(relleno, pago, n.email_dueno, conEnlace) : relleno;
+                const titulo = rellenar(asunto, valores);
 
                 let correo = { ok: false, motivo: 'no_pedido' };
                 if (canales.includes('correo')) {
-                    correo = await enviarCorreo({ para: n.email_dueno, asunto: titulo, texto: conEnlace ? texto : `${texto}\n\n${url}`, html: htmlCorreo(titulo, texto, url) });
+                    correo = await enviarCorreo({ para: n.email_dueno, asunto: titulo, texto: conEnlace || pago ? texto : `${texto}\n\n${url}`, html: htmlCorreo(titulo, texto, enlace, pago ? 'Pagar con Efipay' : undefined) });
                 }
                 let wa = { ok: false, motivo: 'no_pedido' };
                 if (canales.includes('whatsapp')) {
@@ -313,7 +323,7 @@ module.exports = {
     avisarAlAdmin, avisarPago,
     ETAPAS, TIPOS_AVISO, MAX_TEXTO, MAX_DESTINATARIOS, CONFIG_INICIAL,
     normalizarConfig, leerConfig, guardarConfig,
-    normalizarTelefono, telefonoDeNegocio, rellenar, urlSuscripcion,
+    normalizarTelefono, telefonoDeNegocio, rellenar, urlSuscripcion, textoConPago,
     enviarWhatsAppACliente, enviarAVarios, estadoEnvio,
     clienteQueResponde, registrarRespuesta, atenderEntrante,
 };

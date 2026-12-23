@@ -4,6 +4,7 @@ import { apiService } from '../../services/api';
 import Toast from '../../components/Toast';
 import { NOMBRE_PLAN, PLANES, formatoFecha, mensajeError } from './adminUtils';
 import useCambiarPlan from './useCambiarPlan';
+import LetreroVencidas from './LetreroVencidas';
 import './AdminSuscripciones.css';
 
 export default function AdminSuscripciones() {
@@ -93,6 +94,8 @@ export default function AdminSuscripciones() {
         <h1>Suscripciones</h1>
         <p>Gestión de planes y suscripciones</p>
       </div>
+
+      <LetreroVencidas cambios={suscripciones} />
 
       <div className="suscripcion-stats">
         <div className="stat-card">

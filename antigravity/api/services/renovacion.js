@@ -7,7 +7,7 @@
 // conecta en Admin → Avisos; sin él, el del propio negocio) y la notificación del panel. El admin apaga etapas y
 // canales o cambia los textos desde esa pantalla (`deps.config`). Quien canceló a propósito no recibe avisos.
 const { calcularEstado } = require('./billing');
-const { rellenar } = require('./avisosPlataforma');
+const { rellenar, textoConPago } = require('./avisosPlataforma');
 const { getPlan } = require('../../config/planConfig');
 
 const HORA = 3600000;
@@ -62,7 +62,8 @@ const PLANTILLAS_BASE = {
 
 const fechaCorta = (f) => (f ? new Date(f).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', timeZone: 'America/Bogota' }) : '');
 
-function construirAviso({ nombre, plan, etapa, dias, fin, esPrueba }, url, plantilla = '') {
+// `correoDePago` viene cuando `url` es el enlace de Efipay (cuenta vencida): ver textoConPago.
+function construirAviso({ nombre, plan, etapa, dias, fin, esPrueba, correoDePago }, url, plantilla = '') {
     const Que = esPrueba ? 'Tu prueba gratis' : 'Tu plan';
     let titulo;
     if (etapa === 'faltan_3' || etapa === 'faltan_1') titulo = `${Que} vence en ${dias} día${dias === 1 ? '' : 's'}`;
@@ -70,16 +71,18 @@ function construirAviso({ nombre, plan, etapa, dias, fin, esPrueba }, url, plant
     else titulo = 'Tu cuenta sigue en pausa';
 
     const usada = plantilla || PLANTILLAS_BASE[etapa];
-    const texto = rellenar(usada, {
+    const relleno = rellenar(usada, {
         nombre: nombre || '', que: esPrueba ? 'tu prueba gratis' : 'tu plan', dias, enlace: url,
         plan: plan ? getPlan(plan).nameEs : '', fecha: fechaCorta(fin),
     });
+    const texto = correoDePago ? textoConPago(relleno, url, correoDePago, usada.includes('{enlace}')) : relleno;
     const html = `<div style="font-family:system-ui,Arial,sans-serif;max-width:520px;margin:auto;padding:24px;color:#111">`
         + `<h2 style="margin:0 0 12px">${escapar(titulo)}</h2>`
         + `<p style="line-height:1.5;white-space:pre-line">${escapar(texto)}</p>`
-        + `<p><a href="${escapar(url)}" style="display:inline-block;background:#E53935;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">Renovar ahora</a></p>`
+        + `<p><a href="${escapar(url)}" style="display:inline-block;background:#E53935;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">${correoDePago ? 'Pagar con Efipay' : 'Renovar ahora'}</a></p>`
         + `<p style="color:#666;font-size:13px">Si ya pagaste, ignora este mensaje.</p></div>`;
-    return { titulo, texto, html, conEnlace: usada.includes('{enlace}') };
+    // `conEnlace`: el texto ya lleva a dónde pagar y quien envía no tiene que agregarlo.
+    return { titulo, texto, html, conEnlace: !!correoDePago || usada.includes('{enlace}') };
 }
 
 let avisoSmtpDado = false;
@@ -98,7 +101,7 @@ async function conRenovacionAutomatica(db) {
 
 // Todo lo externo llega por `deps` para poder probarlo sin base de datos ni envíos reales.
 async function revisarRenovaciones(deps) {
-    const { db, yaSeNotifico, registrarNotificacion, enviarWhatsApp, enviarCorreo, urlApp, config = null, ahora = () => new Date() } = deps;
+    const { db, yaSeNotifico, registrarNotificacion, enviarWhatsApp, enviarCorreo, urlApp, linkDePago = () => null, config = null, ahora = () => new Date() } = deps;
     const [negocios] = await db.execute(
         `SELECT id, nombre, email_dueno, whatsapp, numero_whatsapp, plan, suscripcion_activa, suscripcion_inicio, suscripcion_fin, trial_hasta
          FROM negocios WHERE activo = 1 AND rol = 'negocio' AND COALESCE(suspendido, 0) = 0`
@@ -116,8 +119,11 @@ async function revisarRenovaciones(deps) {
             const ref = refAviso(n.id, aviso.fin, aviso.etapa);
             if (await yaSeNotifico(n.id, 'renovacion_plan', ref)) continue;
 
+            // A quien ya venció se le manda a pagar su plan en Efipay; a quien le quedan días, a su panel.
+            const pago = previo ? null : linkDePago(n, ahora());
             const { titulo, texto, html, conEnlace } = construirAviso(
-                { nombre: n.nombre, plan: n.plan, ...aviso }, urlApp, config?.plantillas?.[aviso.etapa]);
+                { nombre: n.nombre, plan: n.plan, ...aviso, correoDePago: pago ? n.email_dueno : null },
+                pago || urlApp, config?.plantillas?.[aviso.etapa]);
             const correo = config?.canal_correo === false
                 ? { ok: false, motivo: 'apagado' }
                 : await enviarCorreo({ para: n.email_dueno, asunto: titulo, texto: conEnlace ? texto : `${texto}\n\nRenovar: ${urlApp}`, html });

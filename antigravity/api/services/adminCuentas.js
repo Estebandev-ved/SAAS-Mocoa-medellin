@@ -3,9 +3,10 @@
 // calculaba a su manera y las cuentas en prueba salían como "Plan" o "Pagando".
 
 const db = require('../../db/config');
-const { PLAN_ORDER, getPlan } = require('../../config/planConfig');
+const { PLANS, PLAN_ORDER, getPlan } = require('../../config/planConfig');
 const billing = require('./billing');
 const efipaySuscripcion = require('./efipaySuscripcion');
+const { esAdmin } = require('./suspension');
 
 // Las mismas reglas en SQL, para filtrar y contar. Ninguna puede dar NULL (así `NOT (...)` es fiable).
 const SQL_TRIAL = '(n.trial_hasta IS NOT NULL AND n.trial_hasta > NOW() AND n.suscripcion_inicio IS NULL)';
@@ -31,6 +32,13 @@ function estadoDe(n, ahora = new Date()) {
         pagando: !suspendida && estado === 'activa' && !!n.suscripcion_inicio,
         acceso_hasta: acceso_hasta || null,
     };
+}
+
+/** Enlace de pago de Efipay del plan de una cuenta vencida, para mandárselo; null en las demás y en las de administrador. */
+function linkDePago(n, ahora = new Date()) {
+    const plan = PLANS[n.plan];
+    if (esAdmin(n.rol) || !plan?.efipayPlanId || estadoDe(n, ahora).estado !== 'vencida') return null;
+    return efipaySuscripcion.urlCheckout(plan);
 }
 
 const fallo = (status, mensaje) => Object.assign(new Error(mensaje), { status });
@@ -108,4 +116,4 @@ async function cambiarSuspension(id, suspender, razon) {
     if (!r.affectedRows) throw fallo(409, 'No se puede suspender una cuenta de administrador, y tampoco la tuya');
 }
 
-module.exports = { SQL, estadoDe, cambiarPlan, cancelarSuscripcion, cambiarSuspension };
+module.exports = { SQL, estadoDe, linkDePago, cambiarPlan, cancelarSuscripcion, cambiarSuspension };

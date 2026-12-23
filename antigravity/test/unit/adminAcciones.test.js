@@ -14,6 +14,7 @@ const db = {
             return uno(c && (!c.rol || c.rol === 'negocio' || c.id === p[1]) ? c : null);
         }
         if (q.startsWith('SELECT id, nombre, email_dueno as email')) return uno(cuentas.get(p[0]));
+        if (q.startsWith('SELECT n.id, n.nombre, n.email_dueno, n.rol')) return [[...cuentas.values()].map((c) => ({ ...c }))];
         if (q.startsWith('SELECT suspendido FROM negocios')) return uno(cuentas.get(p[0]));
         if (q.startsWith('UPDATE negocios SET plan = ?, plan_pendiente = NULL')) { cuentas.get(p[1]).plan = p[0]; return [{ affectedRows: 1 }]; }
         if (q.startsWith('UPDATE negocios SET suscripcion_activa = 1')) {
@@ -44,6 +45,7 @@ simular('../../db/config', db);
 const pasarela = { sub: null, falla: false, canceladas: [] };
 simular('../../api/services/efipaySuscripcion', {
     subActiva: async () => pasarela.sub,
+    urlCheckout: (plan) => `https://pagos.example/${plan.efipayPlanId}`,
     cancelarAlFinal: async (id) => {
         if (pasarela.falla) throw new Error('Efipay caído');
         pasarela.canceladas.push(id);
@@ -152,4 +154,14 @@ test('suspender saca al negocio de la API; a un administrador no se le puede sus
     assert.strictEqual(r.status, 401);
     assert.strictEqual(r.cuerpo.codigo, 'CUENTA_SUSPENDIDA');
     assert.strictEqual((await pedir('PUT', '/negocios/1', { suspended: true })).status, 409);
+});
+
+test('cada cuenta vencida trae su enlace de Efipay; las que tienen acceso y las de administrador no', async () => {
+    sembrar();
+    const r = await pedir('GET', '/suscripciones?estado=vencida');
+    assert.strictEqual(r.status, 200);
+    const link = Object.fromEntries(r.cuerpo.suscripciones.map((s) => [s.id, s.link_pago]));
+    assert.match(link[2], /^https:\/\/pagos\.example\/.+/);
+    assert.strictEqual(link[1], null); // la cuenta del administrador, aunque esté vencida
+    assert.strictEqual(link[3], undefined); // con acceso: no sale en el filtro de vencidas
 });

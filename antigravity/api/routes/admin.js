@@ -629,7 +629,8 @@ router.get('/suscripciones', async (req, res) => {
                 pagando: e.pagando && !esAdmin(n.rol),
                 es_mi_cuenta: n.id === req.negocioId,
                 inicio: n.suscripcion_inicio || n.created_at,
-                fin: n.suscripcion_fin || n.trial_hasta
+                fin: n.suscripcion_fin || n.trial_hasta,
+                link_pago: cuentas.linkDePago(n)
             };
         });
 
