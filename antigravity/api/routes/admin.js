@@ -5,41 +5,26 @@ const { verificarAuth } = require('../middleware/auth');
 const { verificarAdmin } = require('../middleware/admin');
 const { asegurarTablaProspectos } = require('../../db/prospectosTabla');
 const regaloPlan = require('../services/regaloPlan');
+const cuentas = require('../services/adminCuentas');
+const { estaSuspendido, esAdmin } = require('../services/suspension');
 const { usaCaja, leerVentasDeCaja } = require('./caja');
+const { PLAN_ORDER, getPlan, getPlanFeatures } = require('../../config/planConfig');
 
 const INSTANCE_MANAGER_URL = process.env.INSTANCE_MANAGER_URL || 'http://localhost:3001';
 
 // Precios desde la fuente única (antes estaban copiados aquí y faltaban Emprendedor y Universitario en el MRR).
 const PRECIOS_PLAN = Object.fromEntries(Object.values(require('../../config/planConfig').PLANS).map((p) => [p.id, p.price]));
 
-const DEFAULT_CONFIG = {
-    plataforma: {
-        nombre: 'Antigravity',
-        logo_url: '',
-        color_primario: '#00FFD1',
-        email_soporte: 'soporte@antigravity.co',
-        modo_mantenimiento: false,
-        mensaje_mantenimiento: ''
-    },
-    planes: {
-        starter: { precio: 89000, mensajes_limite: 1000, clientes_max: 100, agentes_max: 2 },
-        professional: { precio: 189000, mensajes_limite: 5000, clientes_max: 500, agentes_max: 4 },
-        enterprise: { precio: 449000, mensajes_limite: 999999, clientes_max: 999999, agentes_max: 6 }
-    },
-    ia: {
-        modelo_default: 'gpt-4o',
-        temperatura: 0.7,
-        max_tokens: 2000,
-        prompt_base: ''
-    },
-    notificaciones: {
-        email_alertas: 'admin@antigravity.co',
-        alerta_wa_desconectado: true,
-        alerta_error_rate: true,
-        alerta_token_usage: true,
-        reportes_diarios: false
-    }
-};
+// Planes que incluyen el bot: a los de caja no se les puede marcar como "inactivos" por no recibir mensajes.
+const PLANES_CON_BOT = PLAN_ORDER.filter((p) => getPlanFeatures(p).botVentas);
+const SQL_PLANES_CON_BOT = PLANES_CON_BOT.map((p) => `'${p}'`).join(', ');
+
+// Errores con `status` (validaciones) se muestran tal cual; el resto se registra y sale un mensaje genérico.
+function responderError(res, error, contexto, generico) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    console.error(`[Admin] ${contexto}:`, error.message);
+    return res.status(500).json({ error: generico });
+}
 
 router.use(verificarAuth);
 router.use(verificarAdmin);
@@ -47,7 +32,7 @@ router.use(verificarAdmin);
 router.get('/negocios', async (req, res) => {
     try {
         const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 20;
+        const limit = Math.min(parseInt(req.query.limit) || 20, 2000);
         const offset = (page - 1) * limit;
         const buscar = req.query.search || req.query.buscar || '';
         const plan = req.query.plan;
@@ -67,12 +52,14 @@ router.get('/negocios', async (req, res) => {
             params.push(plan);
         }
 
-        if (estado === 'activos' || estado === 'activo') {
-            whereClause += ' AND n.suspendido = 0 AND n.suscripcion_activa = 1';
-        } else if (estado === 'inactivo') {
-            whereClause += ' AND n.suspendido = 0 AND n.suscripcion_activa = 0';
-        } else if (estado === 'trial') {
-            whereClause += ' AND n.suspendido = 0 AND n.suscripcion_activa = 0 AND n.trial_hasta IS NOT NULL AND n.trial_hasta >= NOW()';
+        const porEstado = {
+            activos: cuentas.SQL.activa,
+            activo: cuentas.SQL.activa,
+            trial: cuentas.SQL.trial,
+            vencidos: cuentas.SQL.vencida,
+        }[estado];
+        if (porEstado) {
+            whereClause += ` AND n.suspendido = 0 AND ${porEstado}`;
         } else if (estado === 'suspendidos') {
             whereClause += ' AND n.suspendido = 1';
         }
@@ -80,8 +67,7 @@ router.get('/negocios', async (req, res) => {
         const [negocios] = await db.execute(
             `SELECT n.id, n.nombre, n.email_dueno, n.plan, n.whatsapp_conectado,
                     n.suscripcion_activa, n.suspendido, n.ciudad, n.created_at,
-                    n.trial_hasta,
-                    (n.suspendido = 0 AND n.suscripcion_activa = 0 AND n.trial_hasta IS NOT NULL AND n.trial_hasta >= NOW()) as es_trial,
+                    n.trial_hasta, n.suscripcion_inicio, n.suscripcion_fin, n.rol,
                     (SELECT COUNT(*) FROM clientes WHERE negocio_id = n.id) as total_clientes,
                     (SELECT COUNT(*) FROM pedidos WHERE negocio_id = n.id) as total_pedidos,
                     (SELECT COALESCE(SUM(total), 0) FROM pedidos WHERE negocio_id = n.id) as total_ventas
@@ -100,7 +86,12 @@ router.get('/negocios', async (req, res) => {
         const total = countResult[0]?.total || 0;
 
         res.json({
-            negocios: negocios.map(n => ({ ...n, es_trial: !!n.es_trial })),
+            negocios: negocios.map(({ rol, ...n }) => ({
+                ...n,
+                ...cuentas.estadoDe(n),
+                es_mi_cuenta: n.id === req.negocioId,
+                es_admin: esAdmin(rol),
+            })),
             total,
             pagination: {
                 page,
@@ -179,8 +170,10 @@ router.get('/negocios/:id', async (req, res) => {
             return res.status(404).json({ error: 'Negocio no encontrado' });
         }
 
-        delete negocio[0].password;
-        delete negocio[0].password_temp;
+        // El detalle sale de `SELECT n.*`: nada de contraseñas, llaves ni tokens al navegador.
+        for (const columna of Object.keys(negocio[0])) {
+            if (/password|token|secret|totp|backup_code|api_key/i.test(columna) && columna !== 'total_interacciones_ia') delete negocio[0][columna];
+        }
 
         const [pedidos] = await db.execute(
             `SELECT id, numero_pedido, total, estado, created_at FROM pedidos WHERE negocio_id = ? ORDER BY created_at DESC LIMIT 10`,
@@ -189,6 +182,9 @@ router.get('/negocios/:id', async (req, res) => {
 
         res.json({
             ...negocio[0],
+            ...cuentas.estadoDe(negocio[0]),
+            es_mi_cuenta: negocio[0].id === req.negocioId,
+            es_admin: esAdmin(negocio[0].rol),
             conversaciones_recientes: [],
             pedidos_recientes: pedidos
         });
@@ -200,58 +196,19 @@ router.get('/negocios/:id', async (req, res) => {
 
 router.put('/negocios/:id', async (req, res) => {
     try {
-        const { id } = req.params;
-        const {
-            nombre, plan, suscripcion_activa, bot_nombre, bot_tono,
-            suspended, suspendido_razon
-        } = req.body;
-
-        const updates = [];
-        const values = [];
-
-        if (nombre !== undefined) {
-            updates.push('nombre = ?');
-            values.push(nombre);
-        }
-        if (plan !== undefined) {
-            updates.push('plan = ?');
-            values.push(plan);
-        }
-        if (suscripcion_activa !== undefined) {
-            updates.push('suscripcion_activa = ?');
-            values.push(suscripcion_activa);
-        }
-        if (bot_nombre !== undefined) {
-            updates.push('bot_nombre = ?');
-            values.push(bot_nombre);
-        }
-        if (bot_tono !== undefined) {
-            updates.push('bot_tono = ?');
-            values.push(bot_tono);
-        }
-        if (suspended !== undefined) {
-            updates.push('suspendido = ?');
-            values.push(suspended ? 1 : 0);
-            updates.push('suspendido_razon = ?');
-            values.push(suspended ? (suspendido_razon || null) : null);
-            updates.push('suspended_at = ?');
-            values.push(suspended ? new Date() : null);
-        }
-
-        if (updates.length === 0) {
+        const id = Number(req.params.id);
+        const { plan, suspended, suspendido_razon } = req.body || {};
+        if (plan === undefined && suspended === undefined) {
             return res.status(400).json({ error: 'No se proporcionaron campos para actualizar' });
         }
 
-        values.push(id);
-        await db.execute(
-            `UPDATE negocios SET ${updates.join(', ')} WHERE id = ? AND rol = 'negocio'`,
-            values
-        );
+        let resultado = {};
+        if (suspended !== undefined) await cuentas.cambiarSuspension(id, !!suspended, suspendido_razon);
+        if (plan !== undefined) resultado = await cuentas.cambiarPlan(id, plan, req.negocioId);
 
-        res.json({ success: true, mensaje: 'Negocio actualizado' });
+        res.json({ success: true, mensaje: 'Negocio actualizado', avisos: [], ...resultado });
     } catch (error) {
-        console.error('[Admin] Error updating:', error);
-        res.status(500).json({ error: 'Error al actualizar negocio' });
+        responderError(res, error, 'Error actualizando negocio', 'Error al actualizar negocio');
     }
 });
 
@@ -261,9 +218,16 @@ router.get('/estadisticas', async (req, res) => {
             `SELECT COUNT(*) as total FROM negocios WHERE rol = 'negocio'`
         );
 
+        // Activos = hoy pueden usar la plataforma (prueba, plan vigente o cancelado que aún no vence).
         const [negociosActivos] = await db.execute(
-            `SELECT COUNT(*) as total FROM negocios
-             WHERE rol = 'negocio' AND suscripcion_activa = 1 AND suspendido = 0`
+            `SELECT COUNT(*) as total FROM negocios n
+             WHERE n.rol = 'negocio' AND n.suspendido = 0 AND ${cuentas.SQL.conAcceso}`
+        );
+
+        // MRR: solo quienes pagan. Antes sumaba el precio de todas las cuentas, hasta las vencidas.
+        const [pagandoPorPlan] = await db.execute(
+            `SELECT n.plan, COUNT(*) as total FROM negocios n
+             WHERE n.rol = 'negocio' AND n.suspendido = 0 AND ${cuentas.SQL.pagando} GROUP BY n.plan`
         );
 
         const [negociosNuevosMes] = await db.execute(
@@ -310,7 +274,7 @@ router.get('/estadisticas', async (req, res) => {
             console.error('[Admin] Prospectos en estadisticas:', e.code || e.message);
         }
 
-        const mrr = negociosPorPlan.reduce((acc, row) => acc + (PRECIOS_PLAN[row.plan] || 0) * row.total, 0);
+        const mrr = pagandoPorPlan.reduce((acc, row) => acc + (PRECIOS_PLAN[row.plan] || 0) * row.total, 0);
 
         res.json({
             total_negocios: totalNegocios[0]?.total || 0,
@@ -319,14 +283,12 @@ router.get('/estadisticas', async (req, res) => {
             ventas_mes: parseFloat(ventasMes[0]?.total || 0),
             pedidos_mes: pedidosMes[0]?.total || 0,
             mrr,
-            tasa_ia_promedio: 0,
             negocios_por_plan: negociosPorPlan.reduce((acc, row) => {
                 acc[row.plan] = row.total;
                 return acc;
             }, {}),
             whatsapp_conectados: whatsappConectados[0]?.total || 0,
-            prospectos,
-            tokens_hoy: 0
+            prospectos
         });
     } catch (error) {
         console.error('[Admin] Error estadisticas:', error);
@@ -366,7 +328,7 @@ router.get('/inteligencia', async (req, res) => {
             `SELECT n.id, n.nombre, n.plan,
                     (SELECT COUNT(*) FROM mensajes WHERE negocio_id = n.id AND created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)) as mensajes_7d
              FROM negocios n
-             WHERE n.rol = 'negocio' AND n.suspendido = 0
+             WHERE n.rol = 'negocio' AND n.suspendido = 0 AND n.plan IN (${SQL_PLANES_CON_BOT})
              ORDER BY mensajes_7d DESC`
         );
 
@@ -375,18 +337,18 @@ router.get('/inteligencia', async (req, res) => {
                 SELECT n.id, n.nombre, n.plan, n.email_dueno,
                        (SELECT MAX(created_at) FROM mensajes WHERE negocio_id = n.id) as ultima_actividad
                 FROM negocios n
-                WHERE n.rol = 'negocio' AND n.suspendido = 0 AND n.suscripcion_activa = 1
+                WHERE n.rol = 'negocio' AND n.suspendido = 0 AND n.plan IN (${SQL_PLANES_CON_BOT}) AND ${cuentas.SQL.conAcceso}
              ) t
              WHERE t.ultima_actividad IS NULL OR t.ultima_actividad < DATE_SUB(NOW(), INTERVAL 7 DAY)
              ORDER BY t.ultima_actividad IS NOT NULL, t.ultima_actividad ASC`
         );
 
         const [trials_por_vencer] = await db.execute(
-            `SELECT id, nombre, email_dueno, plan, trial_hasta
-             FROM negocios
-             WHERE rol = 'negocio' AND suspendido = 0 AND suscripcion_activa = 0
-               AND trial_hasta IS NOT NULL AND trial_hasta BETWEEN NOW() AND DATE_ADD(NOW(), INTERVAL 7 DAY)
-             ORDER BY trial_hasta ASC`
+            `SELECT n.id, n.nombre, n.email_dueno, n.plan, n.trial_hasta
+             FROM negocios n
+             WHERE n.rol = 'negocio' AND n.suspendido = 0 AND ${cuentas.SQL.trial}
+               AND n.trial_hasta <= DATE_ADD(NOW(), INTERVAL 7 DAY)
+             ORDER BY n.trial_hasta ASC`
         );
 
         const [altasPorMes] = await db.execute(
@@ -396,13 +358,15 @@ router.get('/inteligencia', async (req, res) => {
              GROUP BY mes ORDER BY mes`
         );
 
+        // "Cortesía": tiene acceso vigente sin estar pagando ni en prueba (activada a mano).
         const [conversion] = await db.execute(
             `SELECT
-                SUM(CASE WHEN suscripcion_activa = 1 THEN 1 ELSE 0 END) as pagando,
-                SUM(CASE WHEN suscripcion_activa = 0 AND trial_hasta IS NOT NULL AND trial_hasta >= NOW() THEN 1 ELSE 0 END) as en_trial,
-                SUM(CASE WHEN suscripcion_activa = 0 AND (trial_hasta IS NULL OR trial_hasta < NOW()) AND suspendido = 0 THEN 1 ELSE 0 END) as trial_vencido_sin_convertir,
-                SUM(CASE WHEN suspendido = 1 THEN 1 ELSE 0 END) as suspendidos
-             FROM negocios WHERE rol = 'negocio'`
+                SUM(n.suspendido = 0 AND ${cuentas.SQL.pagando}) as pagando,
+                SUM(n.suspendido = 0 AND ${cuentas.SQL.trial}) as en_trial,
+                SUM(n.suspendido = 0 AND ${cuentas.SQL.conAcceso} AND NOT ${cuentas.SQL.pagando} AND NOT ${cuentas.SQL.trial}) as cortesia,
+                SUM(n.suspendido = 0 AND ${cuentas.SQL.vencida}) as trial_vencido_sin_convertir,
+                SUM(n.suspendido = 1) as suspendidos
+             FROM negocios n WHERE n.rol = 'negocio'`
         );
 
         const [botStats] = await db.execute(
@@ -449,6 +413,7 @@ router.get('/inteligencia', async (req, res) => {
             conversion: {
                 pagando: Number(conversion[0]?.pagando || 0),
                 en_trial: Number(conversion[0]?.en_trial || 0),
+                cortesia: Number(conversion[0]?.cortesia || 0),
                 trial_vencido_sin_convertir: Number(conversion[0]?.trial_vencido_sin_convertir || 0),
                 suspendidos: Number(conversion[0]?.suspendidos || 0)
             },
@@ -475,9 +440,10 @@ router.get('/inteligencia', async (req, res) => {
 router.get('/whatsapps', async (req, res) => {
     try {
         const [negocios] = await db.execute(
-            `SELECT n.id, n.nombre, n.plan, n.whatsapp_conectado, n.numero_whatsapp, n.whatsapp_ultima_conexion,
+            `SELECT n.id, n.nombre, n.plan, n.suspendido, n.whatsapp_conectado, n.numero_whatsapp, n.whatsapp_ultima_conexion,
                     (SELECT COUNT(*) FROM mensajes WHERE negocio_id = n.id AND DATE(created_at) = CURDATE()) as mensajes_hoy
-             FROM negocios n WHERE n.rol = 'negocio'`
+             FROM negocios n WHERE n.rol = 'negocio' OR n.id = ?`,
+            [req.negocioId]
         );
 
         let liveStatus = new Map();
@@ -494,7 +460,8 @@ router.get('/whatsapps', async (req, res) => {
         }
 
         res.json({
-            whatsapps: negocios.map(n => {
+            // Los planes de caja no tienen bot: solo salen si alguna vez conectaron un número.
+            whatsapps: negocios.filter(n => PLANES_CON_BOT.includes(n.plan) || n.numero_whatsapp || n.whatsapp_ultima_conexion).map(n => {
                 const live = liveStatus.get(n.id);
                 return {
                     id: n.id,
@@ -504,6 +471,8 @@ router.get('/whatsapps', async (req, res) => {
                     conectado: live ? !!live.connected : !!n.whatsapp_conectado,
                     numero: (live && live.phone) || n.numero_whatsapp,
                     ultimo_ping: n.whatsapp_ultima_conexion,
+                    alguna_vez_conectado: !!(n.numero_whatsapp || n.whatsapp_ultima_conexion),
+                    suspendido: !!n.suspendido,
                     mensajes_hoy: n.mensajes_hoy
                 };
             })
@@ -516,17 +485,21 @@ router.get('/whatsapps', async (req, res) => {
 
 router.post('/demo', async (req, res) => {
     try {
-        const { nombre, email, telefono } = req.body;
+        const { nombre, email, telefono } = req.body || {};
 
         const bcrypt = require('bcryptjs');
-        const passwordHash = await bcrypt.hash('Demo2024#', 10);
+        // Clave distinta en cada demo (el repositorio es público: una fija la conocería cualquiera).
+        const password = `Demo-${require('crypto').randomBytes(6).toString('base64url')}`;
+        const passwordHash = await bcrypt.hash(password, 10);
         const emailFinal = email || `demo_${Date.now()}@demo.com`;
 
+        // suscripcion_fin = fin de la prueba: sin eso la demo quedaba activa para siempre.
         const [result] = await db.execute(
             `INSERT INTO negocios (nombre, email_dueno, password, whatsapp, plan,
                                    activo, suscripcion_activa, bot_nombre, bot_tono,
-                                   terminos_aceptados, trial_hasta)
-             VALUES (?, ?, ?, ?, 'starter', 1, 1, 'Asistente', 'amigable', 1, DATE_ADD(NOW(), INTERVAL 7 DAY))`,
+                                   terminos_aceptados, trial_hasta, suscripcion_fin)
+             VALUES (?, ?, ?, ?, 'starter', 1, 1, 'Asistente', 'amigable', 1,
+                     DATE_ADD(NOW(), INTERVAL 7 DAY), DATE_ADD(NOW(), INTERVAL 7 DAY))`,
             [nombre || 'Demo Temporal', emailFinal, passwordHash, telefono || '+573000000000']
         );
 
@@ -534,10 +507,7 @@ router.post('/demo', async (req, res) => {
             success: true,
             negocio_id: result.insertId,
             mensaje: 'Negocio demo creado exitosamente',
-            credenciales: {
-                email: emailFinal,
-                password: 'Demo2024#'
-            }
+            credenciales: { email: emailFinal, password }
         });
     } catch (error) {
         console.error('[Admin] Error demo:', error);
@@ -626,64 +596,54 @@ router.get('/suscripciones', async (req, res) => {
         const plan = req.query.plan;
         const estado = req.query.estado;
 
-        let whereClause = "n.rol = 'negocio'";
-        const params = [];
+        // También la cuenta propia del admin, igual que en Negocios.
+        let whereClause = "(n.rol = 'negocio' OR n.id = ?)";
+        const params = [req.negocioId];
 
         if (plan) {
             whereClause += ' AND n.plan = ?';
             params.push(plan);
         }
 
-        const [suscripciones] = await db.execute(
-            `SELECT n.id, n.id as negocio_id, n.nombre as nombre_negocio, n.email_dueno as email,
-                    n.plan, n.suscripcion_activa, n.suspendido, n.trial_hasta,
+        const [filas] = await db.execute(
+            `SELECT n.id, n.nombre, n.email_dueno, n.rol, n.plan, n.suscripcion_activa, n.suspendido, n.trial_hasta,
                     n.suscripcion_inicio, n.suscripcion_fin, n.created_at
              FROM negocios n
              WHERE ${whereClause}
              ORDER BY n.created_at DESC
-             LIMIT 200`,
+             LIMIT 500`,
             params
         );
 
-        const ahora = Date.now();
-        let mapeadas = suscripciones.map(s => {
-            const enTrial = !s.suscripcion_activa && s.trial_hasta && new Date(s.trial_hasta).getTime() >= ahora;
-            let estadoCalc;
-            if (s.suspendido) estadoCalc = 'cancelada';
-            else if (enTrial) estadoCalc = 'trial';
-            else if (s.suscripcion_activa) estadoCalc = 'activa';
-            else estadoCalc = 'vencida';
-
+        let mapeadas = filas.map((n) => {
+            const e = cuentas.estadoDe(n);
             return {
-                id: s.id,
-                negocio_id: s.negocio_id,
-                nombre_negocio: s.nombre_negocio,
-                email: s.email,
-                plan: s.plan,
-                estado: estadoCalc,
-                inicio: s.suscripcion_inicio || s.created_at,
-                fin: s.suscripcion_fin || s.trial_hasta
+                id: n.id,
+                negocio_id: n.id,
+                nombre_negocio: n.nombre,
+                email: n.email_dueno,
+                plan: n.plan,
+                monto: PRECIOS_PLAN[n.plan] || 0,
+                estado: e.estado,
+                pagando: e.pagando && !esAdmin(n.rol),
+                es_mi_cuenta: n.id === req.negocioId,
+                inicio: n.suscripcion_inicio || n.created_at,
+                fin: n.suscripcion_fin || n.trial_hasta
             };
         });
+
+        // Las cifras de arriba son de toda la base, no solo del filtro de estado elegido.
+        const stats = {
+            mrr: mapeadas.filter((s) => s.pagando).reduce((acc, s) => acc + s.monto, 0),
+            canceladas: mapeadas.filter((s) => s.estado === 'cancelada').length,
+            trials_activos: mapeadas.filter((s) => s.estado === 'trial').length
+        };
 
         if (estado) {
             mapeadas = mapeadas.filter(s => s.estado === estado);
         }
 
-        const mrr = mapeadas
-            .filter(s => s.estado === 'activa')
-            .reduce((acc, s) => acc + (PRECIOS_PLAN[s.plan] || 0), 0);
-        const trialsActivos = mapeadas.filter(s => s.estado === 'trial').length;
-        const churnMes = mapeadas.filter(s => s.estado === 'cancelada').length;
-
-        res.json({
-            suscripciones: mapeadas,
-            stats: {
-                mrr,
-                churn_mes: churnMes,
-                trials_activos: trialsActivos
-            }
-        });
+        res.json({ suscripciones: mapeadas, stats });
     } catch (error) {
         console.error('[Admin] Error suscripciones:', error);
         res.status(500).json({ error: 'Error al obtener suscripciones' });
@@ -692,33 +652,13 @@ router.get('/suscripciones', async (req, res) => {
 
 router.put('/suscripciones/:id', async (req, res) => {
     try {
-        const { id } = req.params;
-        const { plan, estado } = req.body;
-
-        const updates = [];
-        const values = [];
-
-        if (plan) {
-            updates.push('plan = ?');
-            values.push(plan);
-        }
-        if (estado === 'cancelada') {
-            updates.push('suscripcion_activa = 0');
-        } else if (estado === 'activa') {
-            updates.push('suscripcion_activa = 1');
-        }
-
-        if (updates.length === 0) {
-            return res.status(400).json({ error: 'No se proporcionaron campos para actualizar' });
-        }
-
-        values.push(id);
-        await db.execute(`UPDATE negocios SET ${updates.join(', ')} WHERE id = ?`, values);
-
-        res.json({ success: true });
+        const id = Number(req.params.id);
+        const { plan, estado } = req.body || {};
+        if (plan) return res.json({ success: true, ...await cuentas.cambiarPlan(id, plan, req.negocioId) });
+        if (estado === 'cancelada') return res.json({ success: true, ...await cuentas.cancelarSuscripcion(id, req.negocioId) });
+        res.status(400).json({ error: 'No se proporcionaron campos para actualizar' });
     } catch (error) {
-        console.error('[Admin] Error update suscripcion:', error);
-        res.status(500).json({ error: 'Error al actualizar suscripción' });
+        responderError(res, error, 'Error update suscripcion', 'Error al actualizar suscripción');
     }
 });
 
@@ -757,7 +697,7 @@ router.post('/regalo', async (req, res) => {
 
 router.get('/logs', async (req, res) => {
     try {
-        const { negocio_id, desde, hasta } = req.query;
+        const { negocio_id, desde, hasta, tipo, nivel } = req.query;
 
         let whereClause = '1 = 1';
         const params = [];
@@ -765,6 +705,13 @@ router.get('/logs', async (req, res) => {
         if (negocio_id) {
             whereClause += ' AND l.negocio_id = ?';
             params.push(negocio_id);
+        }
+        if (tipo) {
+            whereClause += ' AND l.agente_utilizado = ?';
+            params.push(tipo);
+        }
+        if (nivel === 'error') {
+            whereClause += " AND l.intencion_detectada = 'error'";
         }
         if (desde) {
             whereClause += ' AND l.created_at >= ?';
@@ -786,12 +733,16 @@ router.get('/logs', async (req, res) => {
              LIMIT 300`,
             params
         );
+        const [tipos] = await db.execute(
+            "SELECT DISTINCT agente_utilizado as tipo FROM agente_logs WHERE agente_utilizado IS NOT NULL AND agente_utilizado <> '' ORDER BY tipo LIMIT 40"
+        );
 
         res.json({
+            tipos: tipos.map(t => t.tipo),
             logs: logs.map(l => ({
                 id: l.id,
                 timestamp: l.timestamp,
-                nivel: 'info',
+                nivel: l.intencion_detectada === 'error' ? 'error' : 'info',
                 nombre_negocio: l.nombre_negocio,
                 tipo: l.agente_utilizado || 'bot',
                 mensaje: l.mensaje_entrada,
@@ -809,55 +760,56 @@ router.get('/logs', async (req, res) => {
     }
 });
 
-router.get('/config', async (req, res) => {
-    try {
-        const [rows] = await db.execute('SELECT seccion, datos FROM platform_config');
-        const config = { ...DEFAULT_CONFIG };
-        for (const row of rows) {
-            if (config[row.seccion]) {
-                config[row.seccion] = { ...config[row.seccion], ...(typeof row.datos === 'string' ? JSON.parse(row.datos) : row.datos) };
-            }
-        }
-        res.json({ config });
-    } catch (error) {
-        console.error('[Admin] Error config:', error);
-        res.status(500).json({ error: 'Error al obtener configuración' });
-    }
+// Los planes reales (config/planConfig.js). Solo lectura: los precios también viven en Efipay, así que
+// cambiarlos desde una pantalla dejaría el cobro distinto de lo que se muestra.
+router.get('/config', (req, res) => {
+    res.json({
+        planes: PLAN_ORDER.map((id) => {
+            const p = getPlan(id);
+            const f = p.features;
+            return {
+                id,
+                nombre: p.nameEs,
+                precio: p.price,
+                mensajes: f.maxMessages,
+                productos: f.maxProducts,
+                clientes: f.maxClients,
+                agentes: f.maxAgents,
+                caja: !!f.cajaInventario,
+                bot: !!f.botVentas
+            };
+        })
+    });
 });
 
-router.put('/config', async (req, res) => {
-    try {
-        const { seccion, datos } = req.body;
-
-        if (!seccion || !DEFAULT_CONFIG[seccion]) {
-            return res.status(400).json({ error: 'Sección de configuración inválida' });
-        }
-
-        await db.execute(
-            `INSERT INTO platform_config (seccion, datos) VALUES (?, ?)
-             ON DUPLICATE KEY UPDATE datos = VALUES(datos)`,
-            [seccion, JSON.stringify(datos || {})]
-        );
-
-        res.json({ success: true });
-    } catch (error) {
-        console.error('[Admin] Error saving config:', error);
-        res.status(500).json({ error: 'Error al guardar configuración' });
-    }
-});
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
 router.post('/whatsapps/:id/reconectar', async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Negocio no válido' });
     try {
-        const { id } = req.params;
+        if (await estaSuspendido(id)) return res.status(409).json({ error: 'La cuenta está suspendida: reactívala primero' });
+
+        let respuesta;
         try {
-            const response = await fetch(`${INSTANCE_MANAGER_URL}/internal/reconnect/${id}`, { method: 'POST' });
-            if (response.ok) {
-                return res.json({ success: true, mensaje: 'Reconexión iniciada' });
-            }
+            respuesta = await fetch(`${INSTANCE_MANAGER_URL}/internal/start/${id}`, { method: 'POST', signal: AbortSignal.timeout(20000) });
         } catch {
-            console.log('[Admin] Instance Manager no disponible para reconexión');
+            return res.status(502).json({ error: 'El servicio de WhatsApp no responde. Revisa que esté encendido.' });
         }
-        res.json({ success: true, mensaje: 'Reconexión solicitada' });
+        if (!respuesta.ok) {
+            const cuerpo = await respuesta.json().catch(() => ({}));
+            return res.status(502).json({ error: `El servicio de WhatsApp no pudo reconectar: ${cuerpo.error || `error ${respuesta.status}`}` });
+        }
+
+        // Arrancar no es conectar: se espera un momento y se cuenta cómo quedó de verdad.
+        await esperar(Number(process.env.ESPERA_RECONEXION_MS ?? 4000));
+        const estado = await fetch(`${INSTANCE_MANAGER_URL}/internal/status/${id}`, { signal: AbortSignal.timeout(5000) })
+            .then((r) => r.json()).catch(() => ({}));
+
+        let mensaje = 'Reconexión iniciada. Puede tardar unos segundos.';
+        if (estado.connected) mensaje = 'WhatsApp reconectado';
+        else if (estado.qr) mensaje = 'La sesión se cerró: el dueño debe escanear el código QR desde su panel.';
+        res.json({ success: true, conectado: !!estado.connected, requiere_qr: !!estado.qr, mensaje });
     } catch (error) {
         console.error('[Admin] Error reconectar:', error);
         res.status(500).json({ error: 'Error al reconectar' });

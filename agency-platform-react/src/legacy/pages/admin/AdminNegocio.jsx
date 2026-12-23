@@ -1,11 +1,19 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { apiService } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import Toast from '../../components/Toast';
 import Modal from '../../components/ui/Modal';
 import Button from '../../components/ui/Button';
 import VentasCajaNegocio from './VentasCajaNegocio';
+import { NOMBRE_PLAN, PLANES, etiquetaEstado, formatoFecha, mensajeError } from './adminUtils';
+import useCambiarPlan from './useCambiarPlan';
 import './AdminNegocio.css';
+
+const textoAcceso = ({ estado, acceso_hasta }) => {
+  if (['vencida', 'inactiva', 'suspendida'].includes(estado)) return 'Sin acceso';
+  return acceso_hasta ? formatoFecha(acceso_hasta) : 'Sin fecha de corte';
+};
 
 export default function AdminNegocio() {
   const { id } = useParams();
@@ -20,16 +28,20 @@ export default function AdminNegocio() {
   const [regaloPlan, setRegaloPlan] = useState('emprendedor');
   const [regaloDias, setRegaloDias] = useState(30);
   const [regalando, setRegalando] = useState(false);
+  const { refrescarPlan } = useAuth();
+  const cambiarPlan = useCambiarPlan({ setToast, alTerminar: () => loadNegocio({ silencioso: true }) });
 
   useEffect(() => {
     loadNegocio();
   }, [id]);
 
-  const loadNegocio = async () => {
+  // `silencioso`: recarga tras una acción sin borrar la pantalla (ni el aviso que acaba de salir).
+  const loadNegocio = async ({ silencioso = false } = {}) => {
     try {
-      setLoading(true);
+      if (!silencioso) setLoading(true);
       const data = await apiService.get(`/api/admin/negocios/${id}`);
-      setNegocio(data);
+      // MySQL manda 0/1: sin convertir, `{0 && ...}` pinta un "0" suelto en la pantalla.
+      setNegocio({ ...data, suspendido: !!data.suspendido });
     } catch (error) {
       console.error('Error loading negocio:', error);
       setToast({ type: 'error', message: 'Error al cargar negocio' });
@@ -54,9 +66,9 @@ export default function AdminNegocio() {
       setToast({ type: 'success', message: negocio.suspendido ? 'Negocio reactivado' : 'Negocio suspendido' });
       setShowSuspenderModal(false);
       setSuspenderRazon('');
-      loadNegocio();
+      loadNegocio({ silencioso: true });
     } catch (error) {
-      setToast({ type: 'error', message: 'Error al actualizar negocio' });
+      setToast({ type: 'error', message: mensajeError(error, 'Error al actualizar negocio') });
     } finally {
       setSuspendiendo(false);
     }
@@ -66,11 +78,12 @@ export default function AdminNegocio() {
     try {
       setRegalando(true);
       const r = await apiService.post(`/api/admin/negocios/${id}/regalo`, { plan: regaloPlan, dias: Number(regaloDias) });
-      setToast({ type: 'success', message: `Plan ${regaloPlan} regalado hasta el ${new Date(r.hasta).toLocaleDateString('es-CO')}` });
+      if (negocio.es_mi_cuenta) await refrescarPlan({ forzar: true });
+      setToast({ type: 'success', message: `Plan ${NOMBRE_PLAN[regaloPlan]} regalado hasta el ${formatoFecha(r.hasta)}` });
       setShowRegalo(false);
-      loadNegocio();
+      loadNegocio({ silencioso: true });
     } catch (error) {
-      setToast({ type: 'error', message: error?.response?.data?.error || 'No se pudo regalar el plan' });
+      setToast({ type: 'error', message: mensajeError(error, 'No se pudo regalar el plan') });
     } finally {
       setRegalando(false);
     }
@@ -82,15 +95,6 @@ export default function AdminNegocio() {
       currency: 'COP',
       minimumFractionDigits: 0
     }).format(value || 0);
-  };
-
-  const formatDate = (date) => {
-    if (!date) return 'N/A';
-    return new Date(date).toLocaleDateString('es-CO', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
   };
 
   if (loading) {
@@ -112,7 +116,7 @@ export default function AdminNegocio() {
 
   return (
     <div className="admin-negocio">
-      {toast && <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
+      {toast && <Toast type={toast.type} message={toast.message} duration={toast.duration} onClose={() => setToast(null)} />}
       <button className="back-btn" onClick={() => navigate('/admin/negocios')}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <path d="M19 12H5M12 19l-7-7 7-7"/>
@@ -125,9 +129,9 @@ export default function AdminNegocio() {
           {negocio.nombre?.charAt(0) || 'N'}
         </div>
         <div className="negocio-title">
-          <h1>{negocio.nombre}</h1>
-          <span className={`state-badge ${negocio.suspendido ? 'suspended' : negocio.suscripcion_activa ? 'active' : 'inactive'}`}>
-            {negocio.suspendido ? 'Suspendido' : negocio.suscripcion_activa ? 'Activo' : 'Inactivo'}
+          <h1>{negocio.nombre}{negocio.es_mi_cuenta ? ' (tu cuenta)' : ''}</h1>
+          <span className={`state-badge ${etiquetaEstado(negocio.estado).clase}`}>
+            {etiquetaEstado(negocio.estado).texto}
           </span>
         </div>
       </div>
@@ -148,7 +152,18 @@ export default function AdminNegocio() {
             </div>
             <div className="info-item">
               <span className="info-label">Plan</span>
-              <span className={`plan-badge ${negocio.plan}`}>{negocio.plan}</span>
+              <select
+                className="plan-select"
+                value={negocio.plan}
+                onChange={(e) => cambiarPlan(negocio, e.target.value)}
+                aria-label="Plan del negocio"
+              >
+                {PLANES.map(p => <option key={p} value={p}>{NOMBRE_PLAN[p]}</option>)}
+              </select>
+            </div>
+            <div className="info-item">
+              <span className="info-label">Acceso hasta</span>
+              <span className="info-value">{textoAcceso(negocio)}</span>
             </div>
             <div className="info-item">
               <span className="info-label">Ciudad</span>
@@ -156,7 +171,7 @@ export default function AdminNegocio() {
             </div>
             <div className="info-item">
               <span className="info-label">Fecha de registro</span>
-              <span className="info-value">{formatDate(negocio.created_at)}</span>
+              <span className="info-value">{formatoFecha(negocio.created_at)}</span>
             </div>
             <div className="info-item">
               <span className="info-label">WhatsApp</span>
@@ -220,7 +235,7 @@ export default function AdminNegocio() {
           <div className="info-list">
             {negocio.pedidos_recientes.map((p) => (
               <div key={p.id} className="info-item">
-                <span className="info-label">{p.numero_pedido} · {formatDate(p.created_at)} · {p.estado}</span>
+                <span className="info-label">{p.numero_pedido} · {formatoFecha(p.created_at)} · {p.estado}</span>
                 <span className="info-value">{formatCurrency(p.total)}</span>
               </div>
             ))}
@@ -242,7 +257,7 @@ export default function AdminNegocio() {
                   {conv.ultimo_mensaje?.slice(0, 50)}
                   {conv.ultimo_mensaje?.length > 50 ? '...' : ''}
                 </div>
-                <span className="conv-fecha">{formatDate(conv.ultimo_mensaje_at)}</span>
+                <span className="conv-fecha">{formatoFecha(conv.ultimo_mensaje_at)}</span>
               </div>
             ))}
           </div>
@@ -253,23 +268,21 @@ export default function AdminNegocio() {
         <Button variant="primary" onClick={() => setShowRegalo(true)}>
           Regalar un mes
         </Button>
-        <Button
-          variant={negocio.suspendido ? 'primary' : 'danger'}
-          onClick={() => setShowSuspenderModal(true)}
-        >
-          {negocio.suspendido ? 'Reactivar negocio' : 'Suspender negocio'}
-        </Button>
+        {!negocio.es_admin && (
+          <Button
+            variant={negocio.suspendido ? 'primary' : 'danger'}
+            onClick={() => setShowSuspenderModal(true)}
+          >
+            {negocio.suspendido ? 'Reactivar negocio' : 'Suspender negocio'}
+          </Button>
+        )}
       </div>
 
       <Modal isOpen={showRegalo} onClose={() => setShowRegalo(false)} title="Regalar un plan" size="sm">
         <div className="form-group">
           <label>Plan</label>
           <select value={regaloPlan} onChange={(e) => setRegaloPlan(e.target.value)}>
-            <option value="universitario">Universitario (Caja)</option>
-            <option value="emprendedor">Emprendedor</option>
-            <option value="starter">Starter</option>
-            <option value="professional">Professional</option>
-            <option value="enterprise">Enterprise</option>
+            {PLANES.map(p => <option key={p} value={p}>{NOMBRE_PLAN[p]}</option>)}
           </select>
         </div>
         <div className="form-group">

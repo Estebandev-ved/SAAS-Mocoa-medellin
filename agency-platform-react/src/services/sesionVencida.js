@@ -3,7 +3,7 @@
 
 // Solo estos códigos significan "esta sesión ya no sirve". Otros 401 no deben sacar a nadie: un código 2FA o una
 // contraseña mal escritos, o AUTH_ERROR (que la API también devuelve si la base de datos falla un momento).
-const CODIGOS_DE_SESION = ['TOKEN_EXPIRADO', 'TOKEN_INVALIDO', 'TOKEN_REVOCADO', 'SESION_REVOCADA', 'NEGOCIO_NO_EXISTE'];
+const CODIGOS_DE_SESION = ['TOKEN_EXPIRADO', 'TOKEN_INVALIDO', 'TOKEN_REVOCADO', 'SESION_REVOCADA', 'NEGOCIO_NO_EXISTE', 'CUENTA_SUSPENDIDA'];
 
 export const EVENTO_SESION_VENCIDA = 'antigravity:sesion-vencida';
 export const AVISO_SESION_VENCIDA = 'antigravity_sesion_vencida';

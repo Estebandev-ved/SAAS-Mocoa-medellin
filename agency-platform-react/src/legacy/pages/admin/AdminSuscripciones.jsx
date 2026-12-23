@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiService } from '../../services/api';
 import Toast from '../../components/Toast';
+import { NOMBRE_PLAN, PLANES, formatoFecha, mensajeError } from './adminUtils';
+import useCambiarPlan from './useCambiarPlan';
 import './AdminSuscripciones.css';
 
 export default function AdminSuscripciones() {
@@ -15,7 +17,7 @@ export default function AdminSuscripciones() {
   });
   const [stats, setStats] = useState({
     mrr: 0,
-    churn_mes: 0,
+    canceladas: 0,
     trials_activos: 0
   });
 
@@ -23,16 +25,17 @@ export default function AdminSuscripciones() {
     loadSuscripciones();
   }, [filtros.plan, filtros.estado]);
 
-  const loadSuscripciones = async () => {
+  // `silencioso`: recarga tras una acción sin borrar la pantalla (ni el aviso que acaba de salir).
+  const loadSuscripciones = async ({ silencioso = false } = {}) => {
     try {
-      setLoading(true);
+      if (!silencioso) setLoading(true);
       const params = new URLSearchParams();
       if (filtros.plan) params.append('plan', filtros.plan);
       if (filtros.estado) params.append('estado', filtros.estado);
       
       const data = await apiService.get(`/api/admin/suscripciones?${params}`);
       setSuscripciones(data.suscripciones || []);
-      setStats(data.stats || { mrr: 0, churn_mes: 0, trials_activos: 0 });
+      setStats(data.stats || { mrr: 0, canceladas: 0, trials_activos: 0 });
     } catch (error) {
       console.error('Error loading suscripciones:', error);
       setToast({ type: 'error', message: 'Error al cargar suscripciones' });
@@ -49,51 +52,27 @@ export default function AdminSuscripciones() {
     }).format(value || 0);
   };
 
-  const formatDate = (date) => {
-    if (!date) return 'N/A';
-    return new Date(date).toLocaleDateString('es-CO', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
-  };
+  const cambiarPlan = useCambiarPlan({ setToast, alTerminar: () => loadSuscripciones({ silencioso: true }) });
 
-  const getMontoPlan = (plan) => {
-    const precios = {
-      starter: 89000,
-      professional: 189000,
-      enterprise: 449000
-    };
-    return precios[plan] || 0;
-  };
-
-  const cambiarPlan = async (id, nuevoPlan) => {
+  const cancelarSuscripcion = async (sub) => {
+    if (!window.confirm(`¿Cancelar la suscripción de "${sub.nombre_negocio}"? Se apaga su cobro automático y conserva el acceso hasta la fecha de fin.`)) return;
     try {
-      await apiService.put(`/api/admin/suscripciones/${id}`, { plan: nuevoPlan });
-      setToast({ type: 'success', message: 'Plan actualizado' });
-      loadSuscripciones();
-    } catch (error) {
-      setToast({ type: 'error', message: 'Error al cambiar plan' });
-    }
-  };
-
-  const cancelarSuscripcion = async (id) => {
-    if (!confirm('¿Estás seguro de que quieres cancelar esta suscripción?')) return;
-    try {
-      await apiService.put(`/api/admin/suscripciones/${id}`, { estado: 'cancelada' });
+      await apiService.put(`/api/admin/suscripciones/${sub.id}`, { estado: 'cancelada' });
       setToast({ type: 'success', message: 'Suscripción cancelada' });
-      loadSuscripciones();
+      loadSuscripciones({ silencioso: true });
     } catch (error) {
-      setToast({ type: 'error', message: 'Error al cancelar' });
+      setToast({ type: 'error', message: mensajeError(error, 'No se pudo cancelar la suscripción') });
     }
   };
 
   const getEstadoBadge = (estado) => {
     const estados = {
-      trial: { label: 'Trial', class: 'trial' },
+      trial: { label: 'En prueba', class: 'trial' },
       activa: { label: 'Activa', class: 'activa' },
       vencida: { label: 'Vencida', class: 'vencida' },
-      cancelada: { label: 'Cancelada', class: 'cancelada' }
+      cancelada: { label: 'Cancelada', class: 'cancelada' },
+      inactiva: { label: 'Sin plan', class: 'cancelada' },
+      suspendida: { label: 'Suspendida', class: 'vencida' }
     };
     return estados[estado] || { label: estado, class: '' };
   };
@@ -109,7 +88,7 @@ export default function AdminSuscripciones() {
 
   return (
     <div className="admin-suscripciones">
-      {toast && <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
+      {toast && <Toast type={toast.type} message={toast.message} duration={toast.duration} onClose={() => setToast(null)} />}
       <div className="admin-header">
         <h1>Suscripciones</h1>
         <p>Gestión de planes y suscripciones</p>
@@ -124,7 +103,7 @@ export default function AdminSuscripciones() {
           </div>
           <div className="stat-content">
             <span className="stat-value">{formatCurrency(stats.mrr)}</span>
-            <span className="stat-label">MRR Total</span>
+            <span className="stat-label">Ingreso mensual (cuentas que pagan)</span>
           </div>
         </div>
 
@@ -135,8 +114,8 @@ export default function AdminSuscripciones() {
             </svg>
           </div>
           <div className="stat-content">
-            <span className="stat-value">{stats.churn_mes}</span>
-            <span className="stat-label">Churn este mes</span>
+            <span className="stat-value">{stats.canceladas}</span>
+            <span className="stat-label">Canceladas</span>
           </div>
         </div>
 
@@ -148,7 +127,7 @@ export default function AdminSuscripciones() {
           </div>
           <div className="stat-content">
             <span className="stat-value">{stats.trials_activos}</span>
-            <span className="stat-label">Trials activos</span>
+            <span className="stat-label">En prueba</span>
           </div>
         </div>
       </div>
@@ -159,9 +138,7 @@ export default function AdminSuscripciones() {
           onChange={(e) => setFiltros(prev => ({ ...prev, plan: e.target.value }))}
         >
           <option value="">Todos los planes</option>
-          <option value="starter">Starter</option>
-          <option value="professional">Pro</option>
-          <option value="enterprise">Enterprise</option>
+          {PLANES.map(p => <option key={p} value={p}>{NOMBRE_PLAN[p]}</option>)}
         </select>
 
         <select 
@@ -169,10 +146,12 @@ export default function AdminSuscripciones() {
           onChange={(e) => setFiltros(prev => ({ ...prev, estado: e.target.value }))}
         >
           <option value="">Todos los estados</option>
-          <option value="trial">Trial</option>
+          <option value="trial">En prueba</option>
           <option value="activa">Activa</option>
           <option value="vencida">Vencida</option>
           <option value="cancelada">Cancelada</option>
+          <option value="inactiva">Sin plan</option>
+          <option value="suspendida">Suspendida</option>
         </select>
       </div>
 
@@ -209,7 +188,7 @@ export default function AdminSuscripciones() {
                       <div className="business-name">
                         <span className="business-avatar">{sub.nombre_negocio?.charAt(0) || 'N'}</span>
                         <div>
-                          <span className="name">{sub.nombre_negocio}</span>
+                          <span className="name">{sub.nombre_negocio}{sub.es_mi_cuenta ? ' (tu cuenta)' : ''}</span>
                           <span className="email">{sub.email}</span>
                         </div>
                       </div>
@@ -218,11 +197,12 @@ export default function AdminSuscripciones() {
                       <select 
                         className={`plan-badge ${sub.plan}`}
                         value={sub.plan}
-                        onChange={(e) => cambiarPlan(sub.id, e.target.value)}
+                        onChange={(e) => cambiarPlan(
+                          { id: sub.negocio_id, plan: sub.plan, nombre: sub.nombre_negocio, es_mi_cuenta: sub.es_mi_cuenta },
+                          e.target.value
+                        )}
                       >
-                        <option value="starter">Starter</option>
-                        <option value="professional">Pro</option>
-                        <option value="enterprise">Enterprise</option>
+                        {PLANES.map(p => <option key={p} value={p}>{NOMBRE_PLAN[p]}</option>)}
                       </select>
                     </td>
                     <td>
@@ -230,9 +210,9 @@ export default function AdminSuscripciones() {
                         {estadoInfo.label}
                       </span>
                     </td>
-                    <td>{formatDate(sub.inicio)}</td>
-                    <td>{formatDate(sub.fin)}</td>
-                    <td className="number-cell">{formatCurrency(getMontoPlan(sub.plan))}</td>
+                    <td>{formatoFecha(sub.inicio)}</td>
+                    <td>{formatoFecha(sub.fin)}</td>
+                    <td className="number-cell">{formatCurrency(sub.monto)}</td>
                     <td>
                       <div className="action-buttons">
                         <button 
@@ -241,10 +221,10 @@ export default function AdminSuscripciones() {
                         >
                           Ver
                         </button>
-                        {sub.estado !== 'cancelada' && (
+                        {sub.estado === 'activa' && !sub.es_mi_cuenta && (
                           <button 
                             className="btn-action btn-danger"
-                            onClick={() => cancelarSuscripcion(sub.id)}
+                            onClick={() => cancelarSuscripcion(sub)}
                           >
                             Cancelar
                           </button>

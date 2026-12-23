@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../../db/config');
+const { estaSuspendido } = require('../services/suspension');
 const { verificarAuth } = require('../middleware/auth');
 
 // Store Telegram bot tokens per business
@@ -156,6 +157,7 @@ async function handleTelegramMessage(negocioId, message) {
         const chatId = message.chat.id;
         const text = message.text || '';
         const from = message.from;
+        if (await estaSuspendido(negocioId)) return;
 
         // Get or create client
         let [clientes] = await db.execute(

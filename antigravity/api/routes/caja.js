@@ -34,6 +34,7 @@ const ESTADO_CAJA = {
 };
 
 function estadoParaCaja(negocio, ahora = new Date()) {
+    if (negocio.suspendido) return { estado: 'vencido', vigente_hasta: null };
     const { estado, acceso_hasta } = calcularEstado(negocio, ahora);
     return {
         estado: ESTADO_CAJA[estado] || 'vencido',
@@ -352,7 +353,7 @@ function crearEstadoNegocioHandler({ pool = db, env = process.env, ahora = () =>
             if (!cuenta) return res.status(404).json({ error: 'Negocio no encontrado', codigo: 'NEGOCIO_NO_EXISTE' });
 
             const [rows] = await pool.execute(
-                `SELECT suscripcion_activa, suscripcion_inicio, suscripcion_fin, trial_hasta
+                `SELECT suscripcion_activa, suscripcion_inicio, suscripcion_fin, trial_hasta, suspendido
                  FROM negocios WHERE ${cuenta.columna} = ? LIMIT 1`,
                 [cuenta.valor]
             );

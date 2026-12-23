@@ -128,11 +128,12 @@ async function procesarMensaje(mensaje, negocioId, clienteId, contexto = [], con
 async function verificarSuscripcion(negocioId) {
     try {
         const [negocios] = await db.execute(
-            `SELECT plan, suscripcion_activa, suscripcion_fin, suscripcion_inicio, trial_hasta
+            `SELECT plan, suscripcion_activa, suscripcion_fin, suscripcion_inicio, trial_hasta, suspendido
              FROM negocios WHERE id = ?`,
             [negocioId]
         );
         if (negocios.length === 0) return { permitido: true };
+        if (negocios[0].suspendido) return { permitido: false, estado: 'suspendida' };
 
         const { estado } = calcularEstado(negocios[0]);
         // 'vencida' e 'inactiva' son los únicos estados sin acceso vigente

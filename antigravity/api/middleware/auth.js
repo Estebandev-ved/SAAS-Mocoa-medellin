@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const db = require('../../db/config');
 const { isTokenBlacklisted } = require('./security');
 const { huellaPassword } = require('../services/passwordPolicy');
+const { esAdmin, RESPUESTA_SUSPENDIDA } = require('../services/suspension');
 
 async function verificarAuth(req, res, next) {
     try {
@@ -41,7 +42,7 @@ async function verificarAuth(req, res, next) {
         const [negocios] = await db.execute(
             `SELECT id, nombre, email_dueno as email, plan, activo, suscripcion_activa, 
              whatsapp_conectado, bot_nombre, bot_tono,
-             color_principal, numero_nequi, numero_bancolombia, rol, password
+             color_principal, numero_nequi, numero_bancolombia, rol, password, suspendido
              FROM negocios WHERE id = ?`,
             [decoded.negocio_id]
         );
@@ -64,6 +65,11 @@ async function verificarAuth(req, res, next) {
             });
         }
         
+        // 401 para que el panel cierre la sesión; al volver a entrar, el login explica por qué.
+        if (negocio.suspendido && !esAdmin(negocio.rol)) {
+            return res.status(401).json(RESPUESTA_SUSPENDIDA);
+        }
+
         if (!negocio.activo) {
             return res.status(403).json({
                 error: 'Tu cuenta está deshabilitada',

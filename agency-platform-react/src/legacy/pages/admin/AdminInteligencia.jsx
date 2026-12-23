@@ -68,7 +68,7 @@ export default function AdminInteligencia() {
   const bot = data?.bot || {};
   const resolucion = data?.resolucion || {};
   const alertas = data?.alertas || [];
-  const totalNegocios = (conversion.pagando || 0) + (conversion.en_trial || 0) + (conversion.trial_vencido_sin_convertir || 0) + (conversion.suspendidos || 0);
+  const totalNegocios = (conversion.pagando || 0) + (conversion.en_trial || 0) + (conversion.cortesia || 0) + (conversion.trial_vencido_sin_convertir || 0) + (conversion.suspendidos || 0);
   const tasaConversion = (Number(conversion.pagando) + Number(conversion.trial_vencido_sin_convertir)) > 0
     ? Math.round((Number(conversion.pagando) / (Number(conversion.pagando) + Number(conversion.trial_vencido_sin_convertir))) * 100)
     : 0;
@@ -237,6 +237,11 @@ export default function AdminInteligencia() {
               <span className="conversion-dot trial"></span>
               <span className="conversion-label">En trial</span>
               <span className="conversion-value">{conversion.en_trial || 0}</span>
+            </div>
+            <div className="conversion-row">
+              <span className="conversion-dot cortesia"></span>
+              <span className="conversion-label">Cortesía (con acceso, sin cobro)</span>
+              <span className="conversion-value">{conversion.cortesia || 0}</span>
             </div>
             <div className="conversion-row">
               <span className="conversion-dot vencido"></span>

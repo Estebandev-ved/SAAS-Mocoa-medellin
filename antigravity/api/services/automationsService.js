@@ -1,4 +1,5 @@
 const db = require('../../db/config');
+const { estaSuspendido } = require('./suspension');
 const axios = require('axios');
 
 // Helpers compartidos para que las automatizaciones (antes solo un switch que
@@ -74,6 +75,7 @@ async function registrarNotificacion(negocioId, tipo, titulo, mensaje, referenci
 // Devuelve { ok, motivo } para que quien llama pueda explicar por qué falló.
 async function enviarWhatsAppDetalle(negocioId, numero, mensaje, imagen = null) {
     if (!numero) return { ok: false, motivo: 'sin_numero' };
+    if (await estaSuspendido(negocioId)) return { ok: false, motivo: 'suspendida' };
     try {
         const destino = numero.startsWith('+') ? numero : `+${numero}`;
         // Con imagen, el texto va como pie de foto.

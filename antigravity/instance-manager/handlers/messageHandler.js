@@ -6,6 +6,7 @@ const { pideHumano, estaEnHumano, derivarAHumano } = require('./atencionHumana')
 const { registrarRespuesta: registrarEncuesta } = require('./encuesta');
 const { enviarFotosProductos } = require('./fotos');
 const flujos = require('../../api/services/flujosEjecucion');
+const { estaSuspendido } = require('../../api/services/suspension');
 
 async function handleMessage(sock, msg, negocioId) {
     try {
@@ -69,6 +70,9 @@ async function handleMessage(sock, msg, negocioId) {
         if (!texto) {
             return;
         }
+
+        // Cuenta suspendida: el bot no contesta ni guarda nada.
+        if (await estaSuspendido(negocioId)) return;
 
         console.log(`[Handler] Mensaje de ${numero} (jid: ${jid}) en negocio ${negocioId}: ${texto?.substring(0, 50)}`);
 

@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../../db/config');
+const { estaSuspendido } = require('../services/suspension');
 const { verificarAuth } = require('../middleware/auth');
 const { firmaValida } = require('../services/metaWebhook');
 const { cifrarSecreto } = require('../services/secretos');
@@ -165,6 +166,7 @@ async function handleInstagramMessage(event, entryId) {
         if (negocios.length === 0) return;
 
         const negocioId = negocios[0].id;
+        if (await estaSuspendido(negocioId)) return;
 
         // Get or create client
         let [clientes] = await db.execute(
@@ -277,6 +279,7 @@ async function handleInstagramComment(valor, entryId) {
         const [negocios] = await db.execute('SELECT id FROM negocios WHERE instagram_user_id = ?', [entryId]);
         if (negocios.length === 0) return;
         const negocioId = negocios[0].id;
+        if (await estaSuspendido(negocioId)) return;
 
         const flujos = require('../services/flujosEjecucion');
         const coincidencia = await flujos.buscarFlujoPorComentario(negocioId, texto);

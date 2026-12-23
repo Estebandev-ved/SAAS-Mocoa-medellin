@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiService } from '../../services/api';
 import Toast from '../../components/Toast';
+import { NOMBRE_PLAN, mensajeError } from './adminUtils';
 import './AdminWhatsApps.css';
 
 export default function AdminWhatsApps() {
@@ -10,6 +11,7 @@ export default function AdminWhatsApps() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState({});
   const [toast, setToast] = useState(null);
+  const [reconectandoTodos, setReconectandoTodos] = useState(false);
 
   useEffect(() => {
     loadWhatsApps();
@@ -29,35 +31,51 @@ export default function AdminWhatsApps() {
     }
   };
 
+  // Solo tiene sentido reconectar lo que alguna vez estuvo conectado y no está suspendido.
+  const sePuedeReconectar = (w) => !w.conectado && w.alguna_vez_conectado && !w.suspendido;
+
   const reconectar = async (id) => {
     try {
       setRefreshing(prev => ({ ...prev, [id]: true }));
-      await apiService.post(`/api/admin/whatsapps/${id}/reconectar`);
-      setToast({ type: 'success', message: 'Reconexión iniciada' });
-      setTimeout(loadWhatsApps, 2000);
+      const r = await apiService.post(`/api/admin/whatsapps/${id}/reconectar`);
+      setToast({ type: r.requiere_qr ? 'error' : 'success', message: r.mensaje, duration: 8000 });
+      await loadWhatsApps();
     } catch (error) {
-      setToast({ type: 'error', message: 'Error al reconectar' });
+      setToast({ type: 'error', message: mensajeError(error, 'Error al reconectar'), duration: 8000 });
     } finally {
       setRefreshing(prev => ({ ...prev, [id]: false }));
     }
   };
 
   const reconectarTodos = async () => {
-    const offline = whatsapps.filter(w => !w.conectado);
-    if (offline.length === 0) {
-      setToast({ type: 'success', message: 'Todos los WhatsApps ya están conectados' });
-      return;
-    }
-    
-    try {
-      for (const wa of offline) {
-        await apiService.post(`/api/admin/whatsapps/${wa.id}/reconectar`);
+    const caidos = whatsapps.filter(sePuedeReconectar);
+    setReconectandoTodos(true);
+    let conectadas = 0;
+    let pendientes = 0;
+    let ultimoError = '';
+    for (const wa of caidos) {
+      try {
+        const r = await apiService.post(`/api/admin/whatsapps/${wa.id}/reconectar`);
+        if (r.conectado) conectadas += 1;
+        else pendientes += 1;
+      } catch (error) {
+        ultimoError = mensajeError(error, 'Error al reconectar');
+        pendientes += 1;
       }
-      setToast({ type: 'success', message: `Reconexión iniciada para ${offline.length} WhatsApps` });
-      setTimeout(loadWhatsApps, 3000);
-    } catch (error) {
-      setToast({ type: 'error', message: 'Error al reconectar' });
     }
+    setToast({
+      type: pendientes ? 'error' : 'success',
+      message: `${conectadas} de ${caidos.length} reconectados.${pendientes ? ` ${pendientes} siguen sin conexión.` : ''} ${ultimoError}`.trim(),
+      duration: 8000
+    });
+    setReconectandoTodos(false);
+    loadWhatsApps();
+  };
+
+  const etiquetaConexion = (w) => {
+    if (w.conectado) return 'Conectado';
+    if (w.suspendido) return 'Suspendido';
+    return w.alguna_vez_conectado ? 'Desconectado' : 'Nunca conectado';
   };
 
   const getTimeAgo = (date) => {
@@ -87,7 +105,7 @@ export default function AdminWhatsApps() {
 
   return (
     <div className="admin-whatsapps">
-      {toast && <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
+      {toast && <Toast type={toast.type} message={toast.message} duration={toast.duration} onClose={() => setToast(null)} />}
       <div className="admin-header">
         <h1>WhatsApps</h1>
         <p>Estado de conexiones de WhatsApp</p>
@@ -103,9 +121,9 @@ export default function AdminWhatsApps() {
         <div className="wa-progress-bar">
           <div className="wa-progress-fill" style={{ width: `${porcentaje}%` }}></div>
         </div>
-        {conectados < total && (
-          <button className="btn-primary" onClick={reconectarTodos}>
-            Reconectar todos los caídos
+        {whatsapps.some(sePuedeReconectar) && (
+          <button className="btn-primary" onClick={reconectarTodos} disabled={reconectandoTodos}>
+            {reconectandoTodos ? 'Reconectando…' : 'Reconectar todos los caídos'}
           </button>
         )}
       </div>
@@ -114,7 +132,7 @@ export default function AdminWhatsApps() {
         {whatsapps.map(wa => (
           <div 
             key={wa.id} 
-            className={`whatsapp-card ${wa.conectado ? 'connected' : wa.ultimo_ping && (Date.now() - new Date(wa.ultimo_ping)) > 5 * 60 * 1000 ? 'offline' : 'reconnecting'}`}
+            className={`whatsapp-card ${wa.conectado ? 'connected' : 'offline'}`}
           >
             <div className="wa-card-header">
               <div className="wa-business">
@@ -126,18 +144,18 @@ export default function AdminWhatsApps() {
               </div>
               <div className={`wa-status ${wa.conectado ? 'connected' : 'disconnected'}`}>
                 <span className="wa-status-dot"></span>
-                <span>{wa.conectado ? 'Conectado' : wa.ultimo_ping && (Date.now() - new Date(wa.ultimo_ping)) > 5 * 60 * 1000 ? 'Desconectado' : 'Reconectando'}</span>
+                <span>{etiquetaConexion(wa)}</span>
               </div>
             </div>
 
             <div className="wa-card-body">
               <div className="wa-detail">
-                <span className="wa-detail-label">Último ping</span>
+                <span className="wa-detail-label">Última conexión</span>
                 <span className="wa-detail-value">{getTimeAgo(wa.ultimo_ping)}</span>
               </div>
               <div className="wa-detail">
                 <span className="wa-detail-label">Plan</span>
-                <span className={`plan-badge ${wa.plan}`}>{wa.plan}</span>
+                <span className={`plan-badge ${wa.plan}`}>{NOMBRE_PLAN[wa.plan] || wa.plan}</span>
               </div>
               <div className="wa-detail">
                 <span className="wa-detail-label">Mensajes hoy</span>
@@ -152,11 +170,11 @@ export default function AdminWhatsApps() {
               >
                 Ver detalle
               </button>
-              {!wa.conectado && (
+              {sePuedeReconectar(wa) && (
                 <button 
                   className="btn-primary btn-sm"
                   onClick={() => reconectar(wa.id)}
-                  disabled={refreshing[wa.id]}
+                  disabled={refreshing[wa.id] || reconectandoTodos}
                 >
                   {refreshing[wa.id] ? 'Reconectando...' : 'Reconectar'}
                 </button>

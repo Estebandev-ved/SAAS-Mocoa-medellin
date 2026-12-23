@@ -179,6 +179,7 @@
 
 .conversion-dot.pagando { background: var(--success); }
 .conversion-dot.trial { background: #FFB840; }
+.conversion-dot.cortesia { background: #A855F7; }
 .conversion-dot.vencido { background: #9CA3AF; }
 .conversion-dot.suspendido { background: var(--error); }
 

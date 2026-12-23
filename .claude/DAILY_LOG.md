@@ -2,12 +2,29 @@
 
 ---
 
+## Avances 2026-12-22: panel de admin, acciones que no hacían nada (sin publicar)
+- [x] **Cambiar el plan de tu propia cuenta no hacía nada** y aun así decía «Plan actualizado»: la API excluía las cuentas con rol admin. Ahora se guarda, la cuenta propia queda activa (si no tiene un ciclo pagado ni cobro en Efipay) y el menú se actualiza solo. Lógica en `api/services/adminCuentas.js`.
+- [x] **Suspender no cortaba nada**: ahora bloquea inicio de sesión, API, caja, bot (WhatsApp, Instagram, Telegram) y envíos automáticos (`api/services/suspension.js`).
+- [x] Negocios, detalle y Suscripciones muestran el estado real (prueba / activo / cancelado / vencido / suspendido), piden confirmación y avisan si la cuenta sigue vencida o si Efipay volverá al plan anterior. «Cancelar» ahora sí cancela el cobro en Efipay (antes solo cambiaba una marca).
+- [x] MRR cuenta solo a quienes pagan; WhatsApps «Reconectar» llamaba a una ruta que no existía; filtros de Logs no filtraban; «Crear Demo» usaba una clave fija (el repositorio es público) y la cuenta no vencía nunca; «Exportar CSV» solo sacaba 5 filas; el detalle mandaba tokens y secretos 2FA al navegador.
+- [x] «Configuración» guardaba datos que nada leía: ahora es **«Planes y precios»**, de solo lectura. Se quitó la «Tasa IA Promedio» (número inventado).
+- Verificado: 324/324 pruebas (7 nuevas en `test/unit/adminAcciones.test.js`), build del frontend, y las pantallas vistas en local con la API real y una base en memoria. **No probado contra producción ni con Efipay o WhatsApp reales.**
+- [ ] Código muerto que quedó sin tocar: `AdminOverview.jsx/.css` y `AgentesPage.jsx` (nadie los importa).
+
+## Avances 2026-12-20 (4): certificado de ventas, seguridad contra alteración (solo diseño)
+- [x] **`docs/certificado-de-ingresos.md`, nueva sección 16.** Idea central: la firma y el sello de la sección 7 protegen el **PDF**, pero el riesgo real es que el dueño meta datos falsos **antes** de emitir (ahí la firma firmaría una mentira). 9 defensas: D1 libro de movimientos de solo agregar con cadena de huellas (hora del servidor, sin UPDATE/DELETE) · D2 sello diario de la raíz en cadena pública + copia semanal al dueño (mata «fabricar 6 meses de historial en una semana») · D3 cierre de mes · D4 procedencia de cada peso (efectivo / pasarela / factura) sin sumar una cifra «verificada» · D5 respaldos que el dueño no controla (pasarela, DIAN, finanzas abiertas) · D6 controles de consistencia y observaciones, sin puntaje (Ley 1266) · D7 identidad del titular y cuentas · D8 entrega directa a la financiera, verificación con comparación del PDF, declaración de veracidad · D9 llave en KMS, registro público, nadie edita el libro a mano.
+- Dice sin adornos lo que **no** se puede prometer: probar ventas en efectivo; un dueño decidido que anote ventas falsas todos los días durante 6 meses pasa los controles (se vería en la tabla de origen). No usar «a prueba de fraude» ni «ventas verificadas».
+- Se tocaron también las secciones 6, 7, 12, 13 y 15 de la ficha. **Nada construido; nada verificado contra la caja** (sección 16.6 lista 7 preguntas para su equipo/código). Sin tocar la portada: la tarjeta «Beta» no debe prometer más hasta que existan D1, D3 y D4.
+- [ ] Decisiones del fundador (16.7): validar identidad con selfie, entrega directa como único canal para compartir, % de pago digital para «Con pagos verificados», cambiar «editar venta» por «corregir», avisar al dueño que sus registros quedan sellados, y el texto/consecuencias de la declaración de veracidad (con abogado).
+- [ ] 🔴 Punto de partida técnico: abrir el repositorio de la caja y responder las 7 preguntas de 16.6 (¿editar venta sobrescribe?, ¿método de pago por venta?, ¿modo sin conexión?, ¿motor de base de datos?…) antes de estimar D1.
+
 ## Avances 2026-12-20 (3): contenido de Instagram para conseguir clientes y contar las mejoras
 - [x] **`docs/instagram-calendario-2-semanas.md`**: calendario del 21 dic al 3 ene con guiones de 5 reels, 2 carruseles, 2 entregas de «Esta semana en Antigravity», historias y respuesta a mensajes. Tres carriles (cliente 60 %, novedades 25 %, prueba real 15 %), una llamada a la acción por pieza con palabra clave (`CAJA`, `BOT`, `UNI`) respondida a mano mientras Instagram siga en modo desarrollo. Solo usa lo que existe; lo demás va como «en desarrollo».
 - [ ] Antes de publicar (lo hace el fundador): confirmar si la prueba de 7 días pide tarjeta, probar el primer cobro real de Efipay, confirmar que el aviso de fin de prueba está publicado, probar el código del correo universitario en producción y anotar números reales de granizados para el caso R5.
 
 ## Avances 2026-12-20 (2): ruta para que el fundador use sus propias herramientas
 - [x] **`docs/arrancar-mis-herramientas.md`**: mapa de cómo viaja un mensaje por WhatsApp (consentimiento → comprobante → atención humana → flujos → IA → pedido con stock reservado) y por Instagram (DM y comentario → respuesta privada + comentario público), y el orden para empezar: 0 seguridad, 1 negocio en el panel, 2 WhatsApp, 3 Instagram (modo desarrollo), 4 cobro Efipay, 5 correo, 6 lo que aún no está listo (CardPass, llamadas, certificado). Hecho solo leyendo código y log: **nada comprobado contra producción**.
+- [ ] (21 dic) **Flujos aprobados por el fundador, aún sin cargar**: el panel en producción pide iniciar sesión (lo hace él en el navegador de la app). Las 5 plantillas pasan sus pruebas (7/7). Ojo: plan caja (Emprendedor/Universitario) admite solo 3 flujos; para los 5 hace falta Starter o superior. La base local son datos de prueba, ningún WhatsApp conectado.
 - [ ] Siguiente para la IA: cargar en el negocio del fundador los flujos de arranque (menú, horario, pago, promo, gracias) y, si se aprueba, el botón «Conectar Instagram» (OAuth) y el aviso de cobro fallido.
 
 ## Avances 2026-12-20 (3): términos de cancelación y devoluciones (sin publicar)
@@ -133,11 +150,12 @@
 - [ ] Activar el 2FA en la cuenta real y guardar los códigos de respaldo.
 - [ ] Idea sin implementar: "recordar este dispositivo 30 días".
 
-## 📅 Plan para Hoy: 2026-12-20
+## 📅 Plan para Hoy: 2026-12-23
+P1. [ ] **Publicar el arreglo del panel de admin** (ya en commit, sin push): push a `caja-emprendedor` (Railway) y **Promote to Production** en Vercel. El push sube también los 3 commits anteriores que estaban pendientes (cobros, términos, calendario de Instagram). Si `instance-manager` corre como servicio aparte, redesplegarlo (sin eso la suspensión no frena el bot). La columna `suspendido` se crea sola al arrancar.
+P2. [ ] Ya publicado: cambiar tu propio plan y confirmar que aparecen sus funciones; **suspender las cuentas demo viejas** (`demo_*`), que se crearon con una clave fija antigua y siguen activas.
 A. [ ] **Dejar andando el cobro automático de Efipay** (lo hace el socio, ver el último punto de «Avances 2026-12-19»): migración de las 2 tablas, webhook y URLs de retorno de los 5 planes, gracia de 3 días, y **primer cobro real** con el plan de $20.000 o uno de prueba. Después, revisar `eventos_efipay` y la factura.
 B. [ ] **Publicar lo de Efipay** (commit en `caja-emprendedor` → Railway) junto con lo pendiente de abajo; no antes de A, porque sin las tablas el checkout de Efipay responde `EFIPAY_SIN_MIGRAR`.
-C. [x] **Pantalla para asignar a mano** los avisos `sin_negocio` de `eventos_efipay` y avisar al dueño cuando un cobro falle (`retry`): hecho el 20 dic (ver «Avances 2026-12-20 (3)»).
-E. [ ] **Certificado de ingresos de Neto+** (idea aprobada el 20 dic; ficha en `docs/certificado-de-ingresos.md`): primero revisar el esquema de la caja (método de pago por venta, anulaciones, ediciones), conversar con 3–4 financieras y que un abogado revise los textos de autorización. Luego construir certificado + verificación + permisos. Ver sus decisiones abiertas (sección 15).
+E. [ ] **Certificado de ingresos de Neto+** (idea aprobada el 20 dic; ficha en `docs/certificado-de-ingresos.md`): primero revisar el esquema de la caja (método de pago por venta, anulaciones, ediciones), conversar con 3–4 financieras y que un abogado revise los textos de autorización. Luego construir certificado + verificación + permisos. Ver sus decisiones abiertas (sección 15) y la **sección 16 (seguridad contra alteración, 20 dic)**: el libro de solo agregar de la caja es lo que más pesa.
 D. [ ] Evaluar el cambio de plan con la API de Efipay (`change-plan`, con prorrateo) en vez de «pagar el plan nuevo completo y cancelar el viejo».
 0. [ ] **Publicar el aviso de fin de prueba** (ver «Avances 2026-12-15»: API + panel, y la caja con solo los archivos de esta tanda) y **probarlo de punta a punta con una cuenta Emprendedor**: registrarla, poner `trial_hasta` a 2 días y luego vencida, entrar a la caja, ver el aviso, «Pagar mi plan» → panel → Efipay → «Abrir mi caja». Es la misma prueba del **primer pago real** (punto 3).
 1. [ ] **Cambiar `CAJA_JWT_SECRET`** en Railway (Antigravity y Caja, el mismo valor): el actual salió en una captura de pantalla y con él se puede entrar a la caja de cualquier negocio.

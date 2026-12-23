@@ -1,7 +1,9 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiService } from '../../services/api';
 import Toast from '../../components/Toast';
+import { NOMBRE_PLAN, PLANES, etiquetaEstado, mensajeError } from './adminUtils';
+import useCambiarPlan from './useCambiarPlan';
 import './AdminNegocios.css';
 
 export default function AdminNegocios() {
@@ -20,7 +22,16 @@ export default function AdminNegocios() {
     plan: '',
     estado: ''
   });
-  const [searchTimeout, setSearchTimeout] = useState(null);
+  const [busqueda, setBusqueda] = useState('');
+
+  useEffect(() => {
+    if (busqueda === filtros.search) return undefined;
+    const espera = setTimeout(() => {
+      setFiltros(prev => ({ ...prev, search: busqueda }));
+      setPagination(prev => ({ ...prev, page: 1 }));
+    }, 300);
+    return () => clearTimeout(espera);
+  }, [busqueda, filtros.search]);
 
   useEffect(() => {
     loadNegocios();
@@ -52,15 +63,8 @@ export default function AdminNegocios() {
     }
   };
 
-  const handleSearch = useCallback((value) => {
-    if (searchTimeout) clearTimeout(searchTimeout);
-    setSearchTimeout(setTimeout(() => {
-      setFiltros(prev => ({ ...prev, search: value }));
-      setPagination(prev => ({ ...prev, page: 1 }));
-    }, 300));
-  }, [searchTimeout]);
-
   const limpiarFiltros = () => {
+    setBusqueda('');
     setFiltros({ search: '', plan: '', estado: '' });
     setPagination(prev => ({ ...prev, page: 1 }));
   };
@@ -73,23 +77,20 @@ export default function AdminNegocios() {
     }).format(value || 0);
   };
 
-  const cambiarPlan = async (id, nuevoPlan) => {
-    try {
-      await apiService.put(`/api/admin/negocios/${id}`, { plan: nuevoPlan });
-      setToast({ type: 'success', message: 'Plan actualizado' });
-      loadNegocios();
-    } catch (error) {
-      setToast({ type: 'error', message: 'Error al cambiar plan' });
-    }
-  };
+  const cambiarPlan = useCambiarPlan({ setToast, alTerminar: () => loadNegocios() });
 
-  const toggleActivo = async (id, suspender) => {
+  const toggleActivo = async (negocio) => {
+    const suspender = !negocio.suspendido;
+    const pregunta = suspender
+      ? `¿Suspender "${negocio.nombre}"? No podrá entrar y su bot deja de responder.`
+      : `¿Reactivar "${negocio.nombre}"?`;
+    if (!window.confirm(pregunta)) return;
     try {
-      await apiService.put(`/api/admin/negocios/${id}`, { suspended: suspender });
+      await apiService.put(`/api/admin/negocios/${negocio.id}`, { suspended: suspender });
       setToast({ type: 'success', message: suspender ? 'Negocio suspendido' : 'Negocio reactivado' });
       loadNegocios();
     } catch (error) {
-      setToast({ type: 'error', message: 'Error al actualizar estado' });
+      setToast({ type: 'error', message: mensajeError(error, 'Error al actualizar estado') });
     }
   };
 
@@ -114,7 +115,7 @@ export default function AdminNegocios() {
 
   return (
     <div className="admin-negocios">
-      {toast && <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
+      {toast && <Toast type={toast.type} message={toast.message} duration={toast.duration} onClose={() => setToast(null)} />}
       <div className="admin-header">
         <h1>Negocios</h1>
         <p>Gestiona todos los negocios de la plataforma</p>
@@ -128,7 +129,8 @@ export default function AdminNegocios() {
           <input 
             type="text" 
             placeholder="Buscar por nombre o email..."
-            onChange={(e) => handleSearch(e.target.value)}
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
           />
         </div>
         
@@ -140,11 +142,7 @@ export default function AdminNegocios() {
           }}
         >
           <option value="">Todos los planes</option>
-          <option value="universitario">Universitario (caja)</option>
-          <option value="emprendedor">Emprendedor (caja)</option>
-          <option value="starter">Starter</option>
-          <option value="professional">Pro</option>
-          <option value="enterprise">Enterprise</option>
+          {PLANES.map(p => <option key={p} value={p}>{NOMBRE_PLAN[p]}</option>)}
         </select>
 
         <select 
@@ -156,7 +154,8 @@ export default function AdminNegocios() {
         >
           <option value="">Todos los estados</option>
           <option value="activos">Activos</option>
-          <option value="trial">Trial</option>
+          <option value="trial">En prueba</option>
+          <option value="vencidos">Vencidos</option>
           <option value="suspendidos">Suspendidos</option>
         </select>
 
@@ -182,7 +181,7 @@ export default function AdminNegocios() {
               <th>Estado WA</th>
               <th>Pedidos del bot</th>
               <th>Ventas del bot</th>
-              <th>Tipo</th>
+              <th>Estado</th>
               <th>Acciones</th>
             </tr>
           </thead>
@@ -204,7 +203,7 @@ export default function AdminNegocios() {
                   <td>
                     <div className="business-name">
                       <span className="business-avatar">{negocio.nombre?.charAt(0) || 'N'}</span>
-                      <span className="name">{negocio.nombre}</span>
+                      <span className="name">{negocio.nombre}{negocio.es_mi_cuenta ? ' (tu cuenta)' : ''}</span>
                     </div>
                   </td>
                   <td className="email-cell">{negocio.email_dueno}</td>
@@ -213,13 +212,9 @@ export default function AdminNegocios() {
                       className={`plan-badge ${negocio.plan}`}
                       value={negocio.plan}
                       onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => cambiarPlan(negocio.id, e.target.value)}
+                      onChange={(e) => cambiarPlan(negocio, e.target.value)}
                     >
-                      <option value="universitario">Universitario (caja)</option>
-                      <option value="emprendedor">Emprendedor (caja)</option>
-                      <option value="starter">Starter</option>
-                      <option value="professional">Pro</option>
-                      <option value="enterprise">Enterprise</option>
+                      {PLANES.map(p => <option key={p} value={p}>{NOMBRE_PLAN[p]}</option>)}
                     </select>
                   </td>
                   <td>
@@ -231,8 +226,8 @@ export default function AdminNegocios() {
                   <td className="number-cell">{negocio.total_pedidos || 0}</td>
                   <td className="number-cell">{formatCurrency(negocio.total_ventas)}</td>
                   <td>
-                    <span className={`state-badge ${negocio.suspendido ? 'suspended' : negocio.suscripcion_activa ? 'active' : 'inactive'}`}>
-                      {negocio.suspendido ? 'Suspendido' : negocio.es_trial ? 'Trial' : 'Plan'}
+                    <span className={`state-badge ${etiquetaEstado(negocio.estado).clase}`}>
+                      {etiquetaEstado(negocio.estado).texto}
                     </span>
                   </td>
                   <td onClick={(e) => e.stopPropagation()}>
@@ -243,12 +238,14 @@ export default function AdminNegocios() {
                       >
                         Ver
                       </button>
-                      <button 
-                        className={`btn-action ${negocio.suspendido ? 'btn-activate' : 'btn-suspend'}`}
-                        onClick={() => toggleActivo(negocio.id, !negocio.suspendido)}
-                      >
-                        {negocio.suspendido ? 'Activar' : 'Suspender'}
-                      </button>
+                      {!negocio.es_admin && (
+                        <button
+                          className={`btn-action ${negocio.suspendido ? 'btn-activate' : 'btn-suspend'}`}
+                          onClick={() => toggleActivo(negocio)}
+                        >
+                          {negocio.suspendido ? 'Activar' : 'Suspender'}
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

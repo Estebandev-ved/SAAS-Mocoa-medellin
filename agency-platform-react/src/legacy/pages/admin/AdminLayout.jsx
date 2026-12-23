@@ -14,7 +14,7 @@ const navItems = [
   { path: '/admin/suscripciones', icon: 'card', label: 'Suscripciones' },
   { path: '/admin/cobros', icon: 'card', label: 'Cobros Efipay' },
   { path: '/admin/logs', icon: 'list', label: 'Logs' },
-  { path: '/admin/config', icon: 'gear', label: 'Configuración' }
+  { path: '/admin/config', icon: 'gear', label: 'Planes y precios' }
 ];
 
 const Icons = ({ name }) => {

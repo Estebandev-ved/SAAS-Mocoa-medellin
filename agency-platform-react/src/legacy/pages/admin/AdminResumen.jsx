@@ -2,10 +2,11 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiService } from '../../services/api';
 import Toast from '../../components/Toast';
+import Modal from '../../components/ui/Modal';
+import Button from '../../components/ui/Button';
 import VentasCajaResumen from './VentasCajaResumen';
+import { NOMBRE_PLAN, etiquetaEstado, formatoFecha, descargarCsv, mensajeError } from './adminUtils';
 import './AdminResumen.css';
-
-const NOMBRE_PLAN = { universitario: 'Universitario', emprendedor: 'Emprendedor', starter: 'Starter', professional: 'Pro', enterprise: 'Enterprise' };
 
 export default function AdminResumen() {
   const navigate = useNavigate();
@@ -13,14 +14,17 @@ export default function AdminResumen() {
   const [negocios, setNegocios] = useState([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
+  const [demo, setDemo] = useState(null);
+  const [creandoDemo, setCreandoDemo] = useState(false);
+  const [exportando, setExportando] = useState(false);
 
   useEffect(() => {
     loadData();
   }, []);
 
-  const loadData = async () => {
+  const loadData = async ({ silencioso = false } = {}) => {
     try {
-      setLoading(true);
+      if (!silencioso) setLoading(true);
       const [statsRes, negociosRes] = await Promise.all([
         apiService.get('/api/admin/estadisticas'),
         apiService.get('/api/admin/negocios?limit=5')
@@ -37,15 +41,52 @@ export default function AdminResumen() {
   };
 
   const crearDemo = async () => {
+    if (!window.confirm('¿Crear una cuenta demo de 7 días con el plan Starter?')) return;
     try {
-      await apiService.post('/api/admin/demo', {
+      setCreandoDemo(true);
+      const r = await apiService.post('/api/admin/demo', {
         nombre: `Demo ${Date.now()}`,
         email: `demo_${Date.now()}@test.com`
       });
-      setToast({ type: 'success', message: 'Negocio demo creado' });
-      loadData();
+      // La clave solo se ve aquí: cada demo sale con una distinta.
+      setDemo(r.credenciales);
+      loadData({ silencioso: true });
     } catch (error) {
-      setToast({ type: 'error', message: 'Error al crear demo' });
+      setToast({ type: 'error', message: mensajeError(error, 'Error al crear demo') });
+    } finally {
+      setCreandoDemo(false);
+    }
+  };
+
+  const copiarDemo = async () => {
+    try {
+      await navigator.clipboard.writeText(`Correo: ${demo.email}\nClave: ${demo.password}`);
+      setToast({ type: 'success', message: 'Datos copiados' });
+    } catch {
+      setToast({ type: 'error', message: 'No se pudo copiar. Selecciona los datos a mano.' });
+    }
+  };
+
+  const exportarCsv = async () => {
+    try {
+      setExportando(true);
+      const data = await apiService.get('/api/admin/negocios?limit=2000');
+      descargarCsv('negocios.csv', [
+        ['Nombre', 'Email', 'Plan', 'Estado', 'Acceso hasta', 'WhatsApp', 'Registrado'],
+        ...(data.negocios || []).map(n => [
+          n.nombre,
+          n.email_dueno,
+          NOMBRE_PLAN[n.plan] || n.plan,
+          etiquetaEstado(n.estado).texto,
+          n.acceso_hasta ? formatoFecha(n.acceso_hasta) : '',
+          n.whatsapp_conectado ? 'Conectado' : 'Desconectado',
+          formatoFecha(n.created_at)
+        ])
+      ]);
+    } catch (error) {
+      setToast({ type: 'error', message: mensajeError(error, 'No se pudo exportar') });
+    } finally {
+      setExportando(false);
     }
   };
 
@@ -85,7 +126,9 @@ export default function AdminResumen() {
           <div className="kpi-content">
             <span className="kpi-value">{formatNumber(stats?.total_negocios || 0)}</span>
             <span className="kpi-label">Negocios registrados</span>
-            <span className="kpi-change">{formatNumber(stats?.negocios_activos || 0)} con suscripción activa</span>
+            <span className="kpi-change">
+              {formatNumber(stats?.negocios_activos || 0)} con acceso hoy (prueba o plan) · +{stats?.negocios_nuevos_mes || 0} este mes
+            </span>
           </div>
         </div>
 
@@ -96,19 +139,6 @@ export default function AdminResumen() {
             <span className="kpi-change positive">
               {stats?.prospectos?.nuevos || 0} sin contactar · +{stats?.prospectos?.esta_semana || 0} esta semana
             </span>
-          </div>
-        </div>
-
-        <div className="kpi-card large">
-          <div className="kpi-icon">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4M9 9v.01M9 12v.01M9 15v.01M9 18v.01"/>
-            </svg>
-          </div>
-          <div className="kpi-content">
-            <span className="kpi-value">{formatNumber(stats?.negocios_activos || 0)}</span>
-            <span className="kpi-label">Negocios Activos</span>
-            <span className="kpi-change positive">+{stats?.negocios_nuevos_mes || 0} este mes</span>
           </div>
         </div>
 
@@ -137,25 +167,11 @@ export default function AdminResumen() {
           </div>
         </div>
 
-        <div className="kpi-card large">
-          <div className="kpi-icon purple">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
-            </svg>
-          </div>
-          <div className="kpi-content">
-            <span className="kpi-value">{stats?.tasa_ia_promedio || 0}%</span>
-            <span className="kpi-label">Tasa IA Promedio</span>
-            <div className="kpi-progress">
-              <div className="kpi-progress-bar" style={{ width: `${stats?.tasa_ia_promedio || 0}%` }}></div>
-            </div>
-          </div>
-        </div>
       </div>
 
       <div className="admin-section">
         <div className="section-header">
-          <h2>Negocios Activos</h2>
+          <h2>Últimos registrados</h2>
         </div>
         <div className="businesses-table">
           <table>
@@ -192,8 +208,8 @@ export default function AdminResumen() {
                     </span>
                   </td>
                   <td>
-                    <span className={`state-badge ${negocio.suspendido ? 'suspended' : negocio.suscripcion_activa ? 'active' : 'inactive'}`}>
-                      {negocio.suspendido ? 'Suspendido' : negocio.suscripcion_activa ? 'Activo' : 'Inactivo'}
+                    <span className={`state-badge ${etiquetaEstado(negocio.estado).clase}`}>
+                      {etiquetaEstado(negocio.estado).texto}
                     </span>
                   </td>
                   <td>
@@ -253,27 +269,26 @@ export default function AdminResumen() {
       </div>
 
       <div className="admin-actions">
-        <button className="btn-primary" onClick={crearDemo}>
-          + Crear Demo
+        <button className="btn-primary" onClick={crearDemo} disabled={creandoDemo}>
+          {creandoDemo ? 'Creando…' : '+ Crear Demo'}
         </button>
         <button className="btn-secondary" onClick={() => navigate('/admin/negocios')}>
           Ver todos
         </button>
-        <button className="btn-secondary" onClick={() => {
-          const csv = [
-            ['Nombre', 'Email', 'Plan', 'Estado', 'WhatsApp'],
-            ...negocios.map(n => [n.nombre, n.email_dueno, n.plan, n.suscripcion_activa ? 'Activo' : 'Inactivo', n.whatsapp_conectado ? 'Conectado' : 'Desconectado'])
-          ].map(row => row.join(',')).join('\n');
-          const blob = new Blob([csv], { type: 'text/csv' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = 'negocios.csv';
-          a.click();
-        }}>
-          Exportar CSV
+        <button className="btn-secondary" onClick={exportarCsv} disabled={exportando}>
+          {exportando ? 'Exportando…' : 'Exportar CSV'}
         </button>
       </div>
+
+      <Modal isOpen={!!demo} onClose={() => setDemo(null)} title="Cuenta demo creada" size="sm">
+        <p>Guarda estos datos ahora: la clave no se vuelve a mostrar. La cuenta vence en 7 días.</p>
+        <p style={{ userSelect: 'all', overflowWrap: 'anywhere' }}><strong>Correo:</strong> {demo?.email}</p>
+        <p style={{ userSelect: 'all', overflowWrap: 'anywhere' }}><strong>Clave:</strong> {demo?.password}</p>
+        <div className="modal-actions">
+          <Button variant="ghost" onClick={() => setDemo(null)}>Cerrar</Button>
+          <Button variant="primary" onClick={copiarDemo}>Copiar</Button>
+        </div>
+      </Modal>
     </div>
   );
 }

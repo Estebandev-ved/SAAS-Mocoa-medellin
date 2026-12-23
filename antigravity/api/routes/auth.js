@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const pool = require('../../db/config');
 const { sanitizeAvatar, parseAvatar } = require('../services/avatar');
 const { validarPassword, huellaPassword } = require('../services/passwordPolicy');
+const { esAdmin, RESPUESTA_SUSPENDIDA } = require('../services/suspension');
 const totp = require('../services/totp');
 const google = require('../services/google');
 const { PLANES_DE_REGISTRO, diasDePruebaAlRegistrarse } = require('../services/billing');
@@ -31,7 +32,7 @@ async function avisarPorCorreo(tipo, email, data) {
 }
 
 // Columnas que el login necesita (nunca SELECT *: lo que se lee aquí no debe poder filtrarse por error).
-const COLS_LOGIN = 'id, nombre, email_dueno, password, plan, rol, color_principal, logo_url, onboarding_completado, trial_hasta, suscripcion_activa, avatar_config, totp_secret, totp_activo, totp_backup_codes, totp_ultimo_paso, intentos_login_fallidos, cuenta_bloqueada';
+const COLS_LOGIN = 'id, nombre, email_dueno, password, plan, rol, color_principal, logo_url, onboarding_completado, trial_hasta, suscripcion_activa, avatar_config, totp_secret, totp_activo, totp_backup_codes, totp_ultimo_paso, intentos_login_fallidos, cuenta_bloqueada, suspendido';
 
 function firmarToken(negocio, extra = {}) {
     return jwt.sign(
@@ -64,6 +65,7 @@ const RESPUESTA_BLOQUEADA = { error: 'Cuenta bloqueada por demasiados intentos. 
 
 // Cierra un login exitoso: limpia intentos y arma la respuesta con token de sesión.
 async function completarLogin(negocio, res) {
+    if (negocio.suspendido && !esAdmin(negocio.rol)) return res.status(403).json(RESPUESTA_SUSPENDIDA);
     await pool.query('UPDATE negocios SET intentos_login_fallidos = 0, ultimo_login = NOW() WHERE id = ?', [negocio.id]);
     const [modulos] = await pool.query(
         'SELECT modulo_name FROM negocio_modulos WHERE negocio_id = ? AND activo = true',
@@ -536,7 +538,7 @@ router.get('/verify', checkBlacklist, async (req, res) => {
         const decoded = jwt.verify(token, JWT_SECRET);
 
         const [negocios] = await pool.query(
-            'SELECT id, nombre, email_dueno, plan, color_principal, logo_url, onboarding_completado, trial_hasta, suscripcion_activa, rol, totp_activo, password FROM negocios WHERE id = ?',
+            'SELECT id, nombre, email_dueno, plan, color_principal, logo_url, onboarding_completado, trial_hasta, suscripcion_activa, rol, totp_activo, password, suspendido FROM negocios WHERE id = ?',
             [decoded.negocio_id]
         );
 
@@ -545,6 +547,8 @@ router.get('/verify', checkBlacklist, async (req, res) => {
         }
 
         const negocio = negocios[0];
+
+        if (negocio.suspendido && !esAdmin(negocio.rol)) return res.status(401).json(RESPUESTA_SUSPENDIDA);
 
         // Misma regla que verificarAuth: cambiar la contraseña cierra las sesiones anteriores.
         if (decoded.pv && decoded.pv !== huellaPassword(negocio.password)) {

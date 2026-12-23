@@ -1,6 +1,7 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { apiService } from '../../services/api';
 import Toast from '../../components/Toast';
+import { descargarCsv, mensajeError } from './adminUtils';
 import './AdminLogs.css';
 
 export default function AdminLogs() {
@@ -16,23 +17,19 @@ export default function AdminLogs() {
   });
   const [negocios, setNegocios] = useState([]);
   const [expandedLog, setExpandedLog] = useState(null);
-  const [autoScroll, setAutoScroll] = useState(true);
-  const logsEndRef = useRef(null);
+  const [tipos, setTipos] = useState([]);
 
   useEffect(() => {
     loadNegocios();
-    loadLogs();
-  }, [filtros.nivel, filtros.negocio, filtros.tipo]);
+  }, []);
 
   useEffect(() => {
-    if (autoScroll && logsEndRef.current) {
-      logsEndRef.current.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [logs, autoScroll]);
+    loadLogs();
+  }, [filtros]);
 
   const loadNegocios = async () => {
     try {
-      const data = await apiService.get('/api/admin/negocios?limit=100');
+      const data = await apiService.get('/api/admin/negocios?limit=2000');
       setNegocios(data.negocios || []);
     } catch (error) {
       console.error('Error loading negocios:', error);
@@ -51,32 +48,21 @@ export default function AdminLogs() {
       
       const data = await apiService.get(`/api/admin/logs?${params}`);
       setLogs(data.logs || []);
+      setTipos(data.tipos || []);
+      setExpandedLog(null);
     } catch (error) {
       console.error('Error loading logs:', error);
-      setToast({ type: 'error', message: 'Error al cargar logs' });
+      setToast({ type: 'error', message: mensajeError(error, 'Error al cargar logs') });
     } finally {
       setLoading(false);
     }
   };
 
   const exportarLogs = () => {
-    const csv = [
-      ['Timestamp', 'Nivel', 'Negocio', 'Tipo', 'Mensaje'],
-      ...logs.map(l => [
-        l.timestamp,
-        l.nivel,
-        l.nombre_negocio || 'Sistema',
-        l.tipo,
-        l.mensaje?.replace(/,/g, ';')
-      ])
-    ].map(row => row.join(',')).join('\n');
-    
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `logs_${new Date().toISOString().split('T')[0]}.csv`;
-    a.click();
+    descargarCsv(`logs_${new Date().toISOString().split('T')[0]}.csv`, [
+      ['Fecha', 'Nivel', 'Negocio', 'Tipo', 'Mensaje'],
+      ...logs.map(l => [formatTimestamp(l.timestamp), l.nivel, l.nombre_negocio || 'Sistema', l.tipo, l.mensaje])
+    ]);
   };
 
   const formatTimestamp = (timestamp) => {
@@ -128,9 +114,7 @@ export default function AdminLogs() {
             onChange={(e) => setFiltros(prev => ({ ...prev, nivel: e.target.value }))}
           >
             <option value="">Todos los niveles</option>
-            <option value="error">Error</option>
-            <option value="warning">Warning</option>
-            <option value="info">Info</option>
+            <option value="error">Solo errores</option>
           </select>
 
           <select 
@@ -148,10 +132,7 @@ export default function AdminLogs() {
             onChange={(e) => setFiltros(prev => ({ ...prev, tipo: e.target.value }))}
           >
             <option value="">Todos los tipos</option>
-            <option value="bot">Bot</option>
-            <option value="api">API</option>
-            <option value="auth">Auth</option>
-            <option value="sistema">Sistema</option>
+            {tipos.map(t => <option key={t} value={t}>{t}</option>)}
           </select>
 
           <input 
@@ -176,15 +157,7 @@ export default function AdminLogs() {
         </div>
 
         <div className="logs-actions">
-          <label className="auto-scroll-toggle">
-            <input 
-              type="checkbox" 
-              checked={autoScroll}
-              onChange={(e) => setAutoScroll(e.target.checked)}
-            />
-            Auto-scroll
-          </label>
-          <button className="btn-secondary" onClick={exportarLogs}>
+          <button className="btn-secondary" onClick={exportarLogs} disabled={logs.length === 0}>
             Exportar logs
           </button>
           <button className="btn-secondary" onClick={loadLogs}>
@@ -245,7 +218,6 @@ export default function AdminLogs() {
             )}
           </tbody>
         </table>
-        <div ref={logsEndRef} />
       </div>
     </div>
   );

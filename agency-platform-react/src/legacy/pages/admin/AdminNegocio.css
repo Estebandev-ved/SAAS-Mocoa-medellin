@@ -226,3 +226,13 @@
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+.info-item .plan-select {
+  padding: 4px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--color-text);
+  font-size: 13px;
+  cursor: pointer;
+}
