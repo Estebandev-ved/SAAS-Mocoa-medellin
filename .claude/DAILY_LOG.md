@@ -2,6 +2,16 @@
 
 ---
 
+## Avances 2026-12-26: plan de prueba de $1.000 para la suscripción (publicado)
+
+Un cliente tuvo 4 cobros de suscripción rechazados (MasterCard, 11:26 a 11:33) con "400 Fallo personalizado" en la página de Efipay. Se descartó el pago de un solo mes: el dueño quiere solo cobro mensual.
+
+- [x] Variable `EFIPAY_PLAN_PRUEBA` (UUID de un plan barato de Efipay): quien lo paga queda en Emprendedor, solo por correo exacto. La factura en la app sale por $30.000 aunque Efipay cobre $1.000.
+- [x] Publicar (push a `caja-emprendedor`).
+- [ ] Crear en Efipay el plan mensual de $1.000, poner la variable en Railway (servicio API), pagar con una cuenta de prueba nueva y confirmar que activa solo.
+- [ ] Después de la prueba: cancelar esa suscripción y borrar la variable.
+- [ ] Preguntar a soporte de Efipay el motivo de los rechazos y si el comercio está habilitado para cobro recurrente.
+
 ## Avances 2026-12-26: pago real de Efipay que quedó pendiente (publicado)
 - [x] Causa probable (sin confirmar en producción): `migrate_efipay.js` no corría en cada arranque y, si nadie pone el webhook en el plan, nada volvía a consultar el pago (menos aún si pagó por el link directo).
 - [x] Arreglo: las tablas de Efipay se aseguran al arrancar y el scheduler revisa Efipay cada 2 min (`conciliarSuscripciones`): activa solo con un cobro aprobado del ciclo. `verificar` exige el correo exacto (el filtro de Efipay es parcial). 360/360 pruebas. **No probado contra Efipay real.** Con dos suscripciones activas del mismo correo solo aplica la más nueva y avisa al admin.

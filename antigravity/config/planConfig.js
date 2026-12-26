@@ -231,7 +231,12 @@ const PLAN_ORDER = ['universitario', 'emprendedor', 'starter', 'professional', '
 function getPlanPorEfipayId(efipayPlanId) {
     if (!efipayPlanId) return null;
     const id = String(efipayPlanId).toLowerCase();
-    return PLAN_ORDER.map((p) => PLANS[p]).find((p) => p.efipayPlanId && p.efipayPlanId.toLowerCase() === id) || null;
+    const real = PLAN_ORDER.map((p) => PLANS[p]).find((p) => p.efipayPlanId && p.efipayPlanId.toLowerCase() === id);
+    if (real) return real;
+    // Plan barato creado en Efipay para probar el cobro de verdad: activa Emprendedor mientras la variable
+    // EFIPAY_PLAN_PRUEBA tenga su UUID. Va en variable y no aquí: con el UUID cualquiera arma el enlace de pago.
+    const prueba = String(process.env.EFIPAY_PLAN_PRUEBA || '').trim().toLowerCase();
+    return id === prueba ? { ...PLANS.emprendedor, efipayPlanId: prueba, esPrueba: true } : null;
 }
 
 // Planes que exigen algo más que pagar (hoy: el correo de la universidad verificado).

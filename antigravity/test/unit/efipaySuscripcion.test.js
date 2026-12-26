@@ -415,3 +415,47 @@ test('verificar solo acepta el correo exacto, no uno que lo contenga', async () 
         assert.equal(activaciones.length, 0);
     });
 });
+
+// ===== Plan de prueba =====
+
+async function conPlanPrueba(probar) {
+    process.env.EFIPAY_PLAN_PRUEBA = ' PLAN-PRUEBA ';
+    try { await probar(); } finally { delete process.env.EFIPAY_PLAN_PRUEBA; }
+}
+const DE_PRUEBA = { plan: { id: 'plan-prueba' } };
+
+test('el plan de prueba solo existe mientras esté la variable, y no pisa a los planes reales', async () => {
+    assert.equal(getPlanPorEfipayId('plan-prueba'), null);
+    await conPlanPrueba(() => {
+        assert.equal(getPlanPorEfipayId('plan-prueba').id, 'emprendedor');
+        assert.equal(getPlanPorEfipayId(PLANS.starter.efipayPlanId).id, 'starter');
+        assert.equal(getPlanPorEfipayId('otro'), null);
+    });
+});
+
+test('el plan de prueba activa por correo y nunca adivina a quién pertenece', async () => {
+    for (const [correo, activaciones] of [['ana@correo.com', 1], ['otra@correo.com', 0]]) {
+        await conPlanPrueba(async () => {
+            const { restaurar } = baseFalsa({ negocios: [{ id: 7, email: 'ana@correo.com' }], intentos: [9] });
+            const original = billing.activarPlan;
+            const hechas = [];
+            billing.activarPlan = async (...args) => { hechas.push(args); return {}; };
+            const avisar = s.avisos.pagoSinNegocio;
+            s.avisos.pagoSinNegocio = async () => {};
+            try {
+                await s.procesarEvento(EVENTO('new', SUB({ ...DE_PRUEBA, subscriber: { email: correo } }), COBRO_OK));
+                assert.equal(hechas.length, activaciones, correo);
+                if (activaciones) assert.deepEqual(hechas[0].slice(0, 2), [7, 'emprendedor']);
+            } finally { s.avisos.pagoSinNegocio = avisar; billing.activarPlan = original; restaurar(); }
+        });
+    }
+});
+
+test('sin webhook, la revisión automática también activa el plan de prueba', async () => {
+    await conPlanPrueba(async () => {
+        await conEfipay({ lista: [DE_EFIPAY({ subscription_plan_id: 'plan-prueba' })] }, async ({ activaciones }) => {
+            assert.equal((await s.conciliarSuscripciones()).activadas, 1);
+            assert.equal(activaciones[0][1], 'emprendedor');
+        });
+    });
+});

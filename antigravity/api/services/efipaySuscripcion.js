@@ -189,7 +189,7 @@ async function registrarEvento(eventId, tipo, efipaySubId, negocioId, resultado,
 
 // ¿De qué negocio es esta suscripción? Primero lo ya enlazado; luego el correo del suscriptor; por último el
 // único negocio que pidió ese mismo plan en las últimas 3 horas (por si pagó con otro correo).
-async function resolverNegocio(sub, planId, { conciliacion = false } = {}) {
+async function resolverNegocio(sub, planId, { conciliacion = false, soloCorreo = false } = {}) {
     const [[enlace]] = await db.execute(
         'SELECT negocio_id, estado FROM suscripciones_efipay WHERE efipay_sub_id = ?', [String(sub.id)]
     );
@@ -202,6 +202,8 @@ async function resolverNegocio(sub, planId, { conciliacion = false } = {}) {
         );
         if (porCorreo.length === 1) return { negocioId: porCorreo[0].id, enlace: null };
     }
+    // El plan de prueba no se adivina: podría caerle a un cliente que justo está pagando ese plan.
+    if (soloCorreo) return null;
 
     // El intento tiene que ser de antes de que naciera la suscripción. En la revisión automática, si no se sabe
     // cuándo nació (o es vieja) no se adivina: solo vale el correo.
@@ -405,7 +407,7 @@ async function procesarUno(json, opciones) {
         return { ignorado: 'plan desconocido' };
     }
 
-    const encontrado = await resolverNegocio(sub, planData.id, opciones);
+    const encontrado = await resolverNegocio(sub, planData.id, { ...opciones, soloCorreo: planData.esPrueba === true });
     if (!encontrado) {
         await registrarEvento(eventId, clave, subId, null, 'sin_negocio', json);
         console.warn(`[Efipay] Evento ${clave} sin negocio asignable (suscriptor ${sub.subscriber?.email || '?'}, plan ${planData.id}). Guardado en eventos_efipay para asignarlo a mano.`);
