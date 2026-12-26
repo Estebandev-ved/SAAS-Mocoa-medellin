@@ -2,6 +2,12 @@
 
 ---
 
+## Avances 2026-12-26: pago real de Efipay que quedó pendiente (publicado)
+- [x] Causa probable (sin confirmar en producción): `migrate_efipay.js` no corría en cada arranque y, si nadie pone el webhook en el plan, nada volvía a consultar el pago (menos aún si pagó por el link directo).
+- [x] Arreglo: las tablas de Efipay se aseguran al arrancar y el scheduler revisa Efipay cada 2 min (`conciliarSuscripciones`): activa solo con un cobro aprobado del ciclo. `verificar` exige el correo exacto (el filtro de Efipay es parcial). 360/360 pruebas. **No probado contra Efipay real.** Con dos suscripciones activas del mismo correo solo aplica la más nueva y avisa al admin.
+- [ ] Publicado: revisar el log de Railway (`[Efipay] Revisión automática…`) y Admin → Cobros Efipay.
+- [ ] Confirmar el webhook en los 5 planes. El error 400 que vio la cliente («Transacción no procesada») sale de la página de Efipay, no de nuestro código (Efipay avisó fallas de Credibanco el 23 y 24 dic): reportárselo con la captura y revisar en su panel que solo haya un cobro y una suscripción.
+
 ## Avances 2026-12-23: letreros de suscripción vencida con pago por Efipay (publicado)
 - [x] **Cliente vencido:** franja fija arriba del panel («Tu suscripción venció» + «Pagar con Efipay»), no se puede cerrar; abre `/suscripcion?pagar=1` y de ahí pasa a Efipay (`BannersGlobales.jsx`). La caja ya tenía su aviso.
 - [x] **Admin:** letrero en Resumen y Suscripciones con cada cuenta vencida y «Copiar link de Efipay» del plan (`LetreroVencidas.jsx`; la API manda `link_pago` en `/api/admin/suscripciones`).
@@ -15,7 +21,8 @@
 - [ ] 🔴 **Falta un pago REAL:** depende de las tablas y del webhook en Efipay (punto A). La prueba usó un aviso de pago simulado, no el de Efipay.
 - [x] **Recordatorio en la web antes de vencer** (`5b0783d`, publicado en Railway y Vercel): franja «Tu plan vence en N días» + «Renovar ahora» los 3 días previos (prueba y planes pagados sin cobro automático). Antes nada avisaba (la franja por socket nunca se emitía) y «Ya tienes este plan» impedía pagar por adelantado. Al pagar antes, el mes se cuenta desde ese día: no se suman los 1–3 días que quedaban. 347/347 pruebas y build.
 - [x] La caja Neto+ también avisa 3 días antes a quien renueva a mano (`recordar_pago` en `caja.js`; nunca con cobro automático).
-- [ ] Caja: frenar a los trabajadores con PIN cuando el plan venció (en sesión aparte).
+- [x] Caja: frenar a los trabajadores con PIN cuando el plan venció, con aviso al trabajador (`0cb9c0a` en granizados-caja, publicado).
+- [x] Caja: la foto del comprobante ya no se pierde con el plan vencido (`89340e6` en granizados-caja, publicado).
 - [x] Caja: «prueba gratis» solo a quien nunca ha pagado (marca `prueba` en el token); los demás leen «Tu plan venció». Publicado.
 - En MariaDB 10.4 local, `migrate_all` falla sobre una base vacía (`schema.sql`, columnas TIMESTAMP); en MySQL 8 no.
 - Visto de paso: entrar a `/suscripcion?pagar=1` navegando dentro del panel no abría el cobro (cargando la dirección sí); el botón usa un enlace normal. Sospecha, sin confirmar: la transición de `AppShell` monta la pantalla dos veces.

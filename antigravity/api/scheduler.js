@@ -5,6 +5,8 @@ const { isAutomationActive, yaSeNotifico, registrarNotificacion, enviarWhatsApp 
 const renovacion = require('./services/renovacion');
 const { enviarCorreo } = require('./services/correo');
 const avisosPlataforma = require('./services/avisosPlataforma');
+const billing = require('./services/billing');
+const efipaySuscripcion = require('./services/efipaySuscripcion');
 
 // Scheduler liviano en proceso (mismo patrón que el setInterval de stats de
 // agentes que ya existía en index.js) — sin dependencias nuevas ni un
@@ -343,6 +345,13 @@ function iniciarScheduler() {
         setTimeout(buscarInactivos, 60 * 1000);
         setInterval(buscarInactivos, 10 * 60 * 1000);
     });
+    // Efipay: respaldo del webhook. Si el aviso de un pago no llega, el plan igual se activa en un par de minutos.
+    if (billing.modoPagos() === 'efipay') {
+        const conciliar = () => efipaySuscripcion.conciliarSuscripciones()
+            .catch((e) => console.error('[Efipay] Falló la revisión automática:', e.response?.status || e.code || e.message));
+        setTimeout(conciliar, 30 * 1000);
+        setInterval(conciliar, 2 * 60 * 1000);
+    }
     tick().catch(err => console.error('[Scheduler] Error en tick inicial:', err.code || err.message));
     setInterval(() => {
         tick().catch(err => console.error('[Scheduler] Error en tick:', err.code || err.message));

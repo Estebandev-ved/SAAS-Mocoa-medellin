@@ -189,7 +189,7 @@ async function registrarEvento(eventId, tipo, efipaySubId, negocioId, resultado,
 
 // ¿De qué negocio es esta suscripción? Primero lo ya enlazado; luego el correo del suscriptor; por último el
 // único negocio que pidió ese mismo plan en las últimas 3 horas (por si pagó con otro correo).
-async function resolverNegocio(sub, planId) {
+async function resolverNegocio(sub, planId, { conciliacion = false } = {}) {
     const [[enlace]] = await db.execute(
         'SELECT negocio_id, estado FROM suscripciones_efipay WHERE efipay_sub_id = ?', [String(sub.id)]
     );
@@ -203,10 +203,17 @@ async function resolverNegocio(sub, planId) {
         if (porCorreo.length === 1) return { negocioId: porCorreo[0].id, enlace: null };
     }
 
+    // El intento tiene que ser de antes de que naciera la suscripción. En la revisión automática, si no se sabe
+    // cuándo nació (o es vieja) no se adivina: solo vale el correo.
+    const creada = fechaColombia(sub.created_at);
+    const edad = creada ? Math.floor((Date.now() - creada.getTime()) / 1000) : null;
+    if (conciliacion && (edad === null || edad > 3 * 3600)) return null;
+    const margen = Math.max(0, (edad || 0) - 120);
+
     const [intentos] = await db.execute(
         `SELECT DISTINCT negocio_id FROM pagos_efipay
          WHERE referencia LIKE '${PREFIJO_INTENTO}%' AND estado = 'pendiente' AND plan = ?
-           AND created_at > (NOW() - INTERVAL 3 HOUR)`,
+           AND created_at > (NOW() - INTERVAL 3 HOUR) AND created_at <= (NOW() - INTERVAL ${margen} SECOND)`,
         [planId]
     );
     if (intentos.length === 1) return { negocioId: intentos[0].negocio_id, enlace: null };
@@ -327,7 +334,15 @@ async function avisarPagoSinNegocio(sub, planData) {
 }
 
 // Se llaman por `avisos.*` para poder cambiarlos en las pruebas sin enviar nada.
-const avisos = { cobroFallido: avisarCobroFallido, pagoSinNegocio: avisarPagoSinNegocio };
+async function avisarSuscripcionRepetida(sub, correo) {
+    return require('./avisosPlataforma').avisarAlAdmin({
+        titulo: 'Un cliente tiene dos suscripciones activas en Efipay',
+        texto: `⚠️ ${correo || 'Un suscriptor'} tiene más de una suscripción activa en Efipay: puede que le estén cobrando doble. Revisa el panel de Efipay y cancela la que sobre (${sub.id}).`,
+        referencia: `repetida-${sub.id}`,
+    });
+}
+
+const avisos = { cobroFallido: avisarCobroFallido, pagoSinNegocio: avisarPagoSinNegocio, suscripcionRepetida: avisarSuscripcionRepetida };
 
 // Se acabó el servicio (gracia agotada, tarjeta inservible, cancelación que llegó a su fin).
 async function aplicarCorte(ctx) {
@@ -360,7 +375,17 @@ async function aplicarCancelacion(ctx) {
     return 'cancelada';
 }
 
-async function procesarEvento(json) {
+// El mismo cobro puede llegar a la vez por el webhook y por la revisión automática: se procesan de uno en uno
+// por suscripción para no facturar dos veces.
+const enCurso = new Map();
+function procesarEvento(json, opciones) {
+    const clave = String(json.subscription?.id || '');
+    const turno = (enCurso.get(clave) || Promise.resolve()).catch(() => {}).then(() => procesarUno(json, opciones));
+    enCurso.set(clave, turno);
+    return turno.finally(() => { if (enCurso.get(clave) === turno) enCurso.delete(clave); });
+}
+
+async function procesarUno(json, opciones) {
     const meta = json.meta || {};
     const sub = json.subscription || {};
     const clave = claveDeEvento(json);
@@ -380,7 +405,7 @@ async function procesarEvento(json) {
         return { ignorado: 'plan desconocido' };
     }
 
-    const encontrado = await resolverNegocio(sub, planData.id);
+    const encontrado = await resolverNegocio(sub, planData.id, opciones);
     if (!encontrado) {
         await registrarEvento(eventId, clave, subId, null, 'sin_negocio', json);
         console.warn(`[Efipay] Evento ${clave} sin negocio asignable (suscriptor ${sub.subscriber?.email || '?'}, plan ${planData.id}). Guardado en eventos_efipay para asignarlo a mano.`);
@@ -482,54 +507,149 @@ async function manejarEvento(json, res) {
     }
 }
 
-// Respaldo del webhook (en desarrollo local no llega): al volver del checkout, consulta a Efipay las suscripciones
-// del correo del dueño y aplica el cobro de las que aún no hemos visto.
-async function verificarSuscripciones(negocioId) {
-    const [intentos] = await db.execute(
-        `SELECT id FROM pagos_efipay WHERE negocio_id = ? AND referencia LIKE '${PREFIJO_INTENTO}%' AND estado = 'pendiente'
-           AND created_at > (NOW() - INTERVAL 1 DAY) LIMIT 1`,
-        [negocioId]
+// ===== Respaldo del webhook: preguntarle a Efipay =====
+
+async function consultar(ruta, params) {
+    const { data } = await axios.get(`${efipay.apiUrl()}${ruta}`, { headers: efipay.authHeaders(), timeout: 15000, params });
+    return data;
+}
+
+const comoLista = (data) => (Array.isArray(data) ? data : (data?.data || data?.subscriptions || []));
+const minusculas = (correo) => String(correo || '').trim().toLowerCase();
+const rutaDe = (subId) => `/subscriptions/subscription/${encodeURIComponent(subId)}`;
+
+async function listarSuscripciones(params) {
+    const todas = [];
+    for (let page = 1; page <= 10; page += 1) {
+        const data = await consultar('/subscriptions/subscription', { ...params, sort: '-created_at', 'expand[]': 'subscriber', page });
+        const lista = comoLista(data);
+        todas.push(...lista);
+        if (!lista.length || page >= (data?.last_page || data?.meta?.last_page || 1)) break;
+    }
+    return todas;
+}
+
+async function correoDe(s) {
+    if (s.subscriber?.email) return s.subscriber.email;
+    const data = await consultar(rutaDe(s.id), { 'expand[]': 'subscriber' });
+    return (data?.data || data)?.subscriber?.email || null;
+}
+
+// Los planes son mensuales: un cobro de más de 36 días antes del fin del ciclo es el del mes pasado.
+const VENTANA_CICLO_MS = 36 * 24 * HORA;
+
+// Que la suscripción salga "activa" no basta: solo se activa el plan con un cobro aprobado de este ciclo a la vista.
+// Sin fecha en el cobro solo se acepta el primero (en una renovación no se sabría de qué mes es).
+async function tieneCobroAprobado(sub, { renovacion }) {
+    const fin = fechaColombia(sub.ends_at);
+    const delCiclo = (texto) => {
+        const fecha = fechaISO(texto);
+        return fecha && fin ? fecha.getTime() >= fin.getTime() - VENTANA_CICLO_MS : !renovacion;
+    };
+    const cobros = comoLista(await consultar(`${rutaDe(sub.id)}/transaction-history`));
+    if (cobros.some((c) => (Number(c.approved) === 1 || pagoAprobado(c)) && delCiclo(c.transaction?.approved_at || c.charge_at))) return true;
+    const facturas = comoLista(await consultar(`${rutaDe(sub.id)}/invoices`));
+    return facturas.some((f) => f.status === 'paid' && delCiclo(f.paid_at || f.period_start));
+}
+
+const planDe = (s) => getPlanPorEfipayId(s.subscription_plan_id || s.plan?.id);
+const aplicable = (s) => !!(planDe(s) && ['activa', 'trial'].includes(s.status) && !s.canceled && !s.cancel_at_period_end && s.ends_at);
+
+// Aplica el cobro de una suscripción leída de Efipay, si aún no está en la app. Devuelve 'activado' o por qué no.
+async function aplicarSiPagada(s, correo) {
+    const planData = planDe(s);
+    const subId = String(s.id);
+    const base = { id: s.id, ends_at: s.ends_at, ends_at_iso: s.ends_at_iso, created_at: s.created_at, plan: { id: planData.efipayPlanId } };
+
+    const [[facturada]] = await db.execute(
+        'SELECT id FROM invoices WHERE stripe_payment_intent = ? LIMIT 1', [referenciaDeCiclo(base)]
     );
-    if (!intentos.length) return { revisados: 0, aprobados: 0 };
+    if (facturada) return 'ya_aplicada';
+    const [[enlace]] = await db.execute('SELECT negocio_id, estado FROM suscripciones_efipay WHERE efipay_sub_id = ?', [subId]);
+    if (enlace && enlace.estado !== 'activa') return 'no_aplica';
+    if (!enlace) {
+        // Ya está esperando en Admin → Cobros Efipay a que la asignen: no avisar otra vez.
+        const [[enCola]] = await db.execute(
+            "SELECT id FROM eventos_efipay WHERE efipay_sub_id = ? AND resultado = 'sin_negocio' LIMIT 1", [subId]
+        );
+        if (enCola) return 'sin_negocio';
+    }
+    if (!(await tieneCobroAprobado(s, { renovacion: !!enlace }))) return 'sin_cobro';
 
-    const [[n]] = await db.execute('SELECT email_dueno FROM negocios WHERE id = ?', [negocioId]);
-    if (!n?.email_dueno) return { revisados: 0, aprobados: 0 };
+    const clave = enlace ? 'renew' : 'new';
+    const r = await procesarEvento({
+        meta: { event_id: `verif-${subId}-${String(s.ends_at).slice(0, 10)}`, event_type: enlace ? 'subscription.renewed' : 'subscription.created' },
+        subscription: { ...base, subscriber: { email: correo } },
+        transaction: { status_key: 'approved' },
+        status: { key: clave },
+    }, { conciliacion: true });
+    if (r.ignorado === 'sin negocio') return 'sin_negocio';
+    return r.resultado || 'duplicado';
+}
 
-    let lista = [];
+// Recibe las suscripciones de la más nueva a la más vieja. Por correo solo cuenta la más nueva que esté pagada:
+// enlazar una vieja cancelaría la nueva. Si queda otra activa, se le avisa al administrador (no se cancela sola).
+async function aplicarLista(lista) {
+    const vigentes = new Set();
+    const conteo = {};
+    for (const s of lista.filter(aplicable)) {
+        let resultado;
+        try {
+            const correo = await correoDe(s);
+            const quien = minusculas(correo) || String(s.subscriber_id || s.id);
+            if (vigentes.has(quien)) {
+                resultado = 'repetida';
+                await avisos.suscripcionRepetida(s, correo);
+            } else {
+                resultado = await aplicarSiPagada(s, correo);
+                if (['activado', 'ya_aplicada', 'duplicado'].includes(resultado)) vigentes.add(quien);
+            }
+        } catch (err) {
+            resultado = 'error';
+            console.error(`[Efipay] No se pudo revisar la suscripción ${s.id}:`, err.response?.status || err.message);
+        }
+        conteo[resultado] = (conteo[resultado] || 0) + 1;
+    }
+    return conteo;
+}
+
+// Lo corre el scheduler: activa los pagos aprobados que no llegaron por webhook, aunque el cliente no vuelva al sitio.
+let conciliando = false;
+let ultimoInforme = '';
+async function conciliarSuscripciones() {
+    if (conciliando) return null;
+    conciliando = true;
     try {
-        const { data } = await axios.get(`${efipay.apiUrl()}/subscriptions/subscription`, {
-            headers: efipay.authHeaders(), timeout: 15000,
-            params: { 'filter[email]': n.email_dueno, sort: '-created_at' },
-        });
-        lista = Array.isArray(data) ? data : (data?.data || data?.subscriptions || []);
+        const lista = await listarSuscripciones({ 'filter[status]': 'activa' });
+        const conteo = await aplicarLista(lista);
+        // Se escribe en el log al arrancar y cada vez que cambia: así se ve qué está encontrando.
+        const informe = `${lista.length} activas en Efipay ${JSON.stringify(conteo)}`;
+        if (informe !== ultimoInforme) console.log(`[Efipay] Revisión automática: ${informe}`);
+        ultimoInforme = informe;
+        return { revisadas: lista.length, activadas: conteo.activado || 0 };
+    } finally {
+        conciliando = false;
+    }
+}
+
+// Al volver del checkout o al pulsar "Revisar ahora": solo las suscripciones del correo del dueño.
+async function verificarSuscripciones(negocioId) {
+    const [[n]] = await db.execute('SELECT email_dueno FROM negocios WHERE id = ?', [negocioId]);
+    const correo = minusculas(n?.email_dueno);
+    if (!correo) return { revisados: 0, aprobados: 0 };
+
+    try {
+        // El filtro de Efipay es por coincidencia parcial ("ana@x.co" también trae "juliana@x.co"): se exige igual.
+        const suyas = [];
+        for (const s of await listarSuscripciones({ 'filter[email]': correo })) {
+            if (minusculas(await correoDe(s)) === correo) suyas.push(s);
+        }
+        const conteo = await aplicarLista(suyas);
+        return { revisados: suyas.length, aprobados: conteo.activado || 0 };
     } catch (err) {
         console.error('[Efipay] No se pudieron consultar las suscripciones:', err.response?.status || err.message);
         return { revisados: 0, aprobados: 0 };
     }
-
-    let aprobados = 0;
-    for (const s of lista) {
-        const planData = getPlanPorEfipayId(s.subscription_plan_id);
-        if (!planData || !['activa', 'trial'].includes(s.status)) continue;
-        const [[enlazada]] = await db.execute('SELECT id FROM suscripciones_efipay WHERE efipay_sub_id = ?', [String(s.id)]);
-        if (enlazada) continue; // el webhook ya la procesó
-        const json = {
-            meta: { event_id: `verif-${s.id}-${String(s.ends_at || '').slice(0, 10)}`, event_type: 'subscription.created' },
-            subscription: {
-                id: s.id, ends_at: s.ends_at, ends_at_iso: s.ends_at_iso,
-                plan: { id: s.subscription_plan_id }, subscriber: { email: n.email_dueno },
-            },
-            transaction: { status_key: 'approved' },
-            status: { key: 'new' },
-        };
-        try {
-            const r = await procesarEvento(json);
-            if (r.resultado === 'activado') aprobados += 1;
-        } catch (err) {
-            console.error(`[Efipay] No se pudo aplicar la suscripción ${s.id}:`, err.message);
-        }
-    }
-    return { revisados: lista.length, aprobados };
 }
 
 module.exports = {
@@ -553,4 +673,5 @@ module.exports = {
     procesarEvento,
     manejarEvento,
     verificarSuscripciones,
+    conciliarSuscripciones,
 };

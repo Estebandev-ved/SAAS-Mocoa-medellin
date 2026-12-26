@@ -326,3 +326,92 @@ test('asignarSuscripcion rechaza datos incompletos, negocio inexistente, suscrip
         } finally { restaurar(); }
     }
 });
+
+// ---- Revisión automática contra Efipay (respaldo del webhook) ----
+const axios = require('axios');
+
+const DE_EFIPAY = (extra = {}) => ({
+    id: 'sub-1', status: 'activa', subscription_plan_id: PLANS.emprendedor.efipayPlanId,
+    ends_at: '2099-10-07 00:00:00', ends_at_iso: '2099-10-07T00:00:00-05:00',
+    subscriber: { email: 'Ana@Correo.com' }, ...extra,
+});
+
+async function conEfipay({ lista, cobros = [{ approved: 1 }], negocios = [{ id: 7, email: 'ana@correo.com' }], facturadas = [] }, probar) {
+    const { estado, restaurar } = baseFalsa({ negocios });
+    const delegado = db.execute;
+    db.execute = async (sql, params = []) => {
+        if (sql.includes('SELECT id FROM invoices WHERE stripe_payment_intent')) return [facturadas.includes(params[0]) ? [{ id: 1 }] : []];
+        if (sql.includes('SELECT email_dueno FROM negocios')) return [[{ email_dueno: negocios[0].email }]];
+        if (sql.includes("resultado = 'sin_negocio' LIMIT 1")) return [[]];
+        return delegado(sql, params);
+    };
+    const get = axios.get;
+    axios.get = async (url) => {
+        if (url.endsWith('/transaction-history')) return { data: { data: cobros } };
+        if (url.endsWith('/invoices')) return { data: { data: [] } };
+        return { data: { data: lista } };
+    };
+    const activar = billing.activarPlan;
+    const activaciones = [];
+    billing.activarPlan = async (...args) => { activaciones.push(args); return {}; };
+    try {
+        await probar({ estado, activaciones });
+    } finally { billing.activarPlan = activar; axios.get = get; restaurar(); }
+}
+
+test('sin webhook, la revisión automática activa un pago aprobado', async () => {
+    await conEfipay({ lista: [DE_EFIPAY()] }, async ({ activaciones }) => {
+        assert.deepEqual(await s.conciliarSuscripciones(), { revisadas: 1, activadas: 1 });
+        assert.equal(activaciones[0][0], 7);
+        assert.equal(activaciones[0][2].referenciaPago, 'sub:sub-1:2099-10-07');
+    });
+});
+
+test('la revisión automática no activa un cobro que sigue pendiente', async () => {
+    await conEfipay({ lista: [DE_EFIPAY()], cobros: [{ approved: 0, transaction: { status: 'Pendiente' } }] }, async ({ activaciones }) => {
+        assert.equal((await s.conciliarSuscripciones()).activadas, 0);
+        assert.equal(activaciones.length, 0);
+    });
+});
+
+test('la revisión automática no repite un ciclo ya facturado ni revive una cancelada', async () => {
+    const lista = [DE_EFIPAY(), DE_EFIPAY({ id: 'sub-2', cancel_at_period_end: true })];
+    await conEfipay({ lista, facturadas: ['sub:sub-1:2099-10-07'] }, async ({ activaciones }) => {
+        assert.equal((await s.conciliarSuscripciones()).activadas, 0);
+        assert.equal(activaciones.length, 0);
+    });
+});
+
+test('en una renovación sin webhook, el cobro del mes pasado no paga el mes nuevo', async () => {
+    const cobro = (fecha) => [{ approved: 1, transaction: { status: 'Aprobada', approved_at: fecha } }];
+    for (const [fecha, activadas] of [['2099-08-07 19:00:00', 0], ['2099-09-07 19:00:00', 1]]) {
+        await conEfipay({ lista: [DE_EFIPAY()], cobros: cobro(fecha) }, async ({ estado }) => {
+            estado.enlaces.set('sub-1', { efipay_sub_id: 'sub-1', negocio_id: 7, estado: 'activa' });
+            assert.equal((await s.conciliarSuscripciones()).activadas, activadas, fecha);
+        });
+    }
+});
+
+test('con dos suscripciones activas del mismo correo solo se aplica la más nueva y se avisa, sin cancelar nada', async () => {
+    const nueva = DE_EFIPAY({ id: 'sub-nueva', subscription_plan_id: PLANS.starter.efipayPlanId });
+    const vieja = DE_EFIPAY({ id: 'sub-vieja' });
+    const avisadas = [];
+    const original = s.avisos.suscripcionRepetida;
+    s.avisos.suscripcionRepetida = async (sub) => { avisadas.push(sub.id); };
+    try {
+        await conEfipay({ lista: [nueva, vieja] }, async ({ activaciones, estado }) => {
+            assert.equal((await s.conciliarSuscripciones()).activadas, 1);
+            assert.equal(activaciones[0][1], 'starter');
+            assert.equal(estado.enlaces.has('sub-vieja'), false);
+            assert.deepEqual(avisadas, ['sub-vieja']);
+        });
+    } finally { s.avisos.suscripcionRepetida = original; }
+});
+
+test('verificar solo acepta el correo exacto, no uno que lo contenga', async () => {
+    const lista = [DE_EFIPAY({ subscriber: { email: 'juliana@correo.com' } })];
+    await conEfipay({ lista }, async ({ activaciones }) => {
+        assert.deepEqual(await s.verificarSuscripciones(7), { revisados: 0, aprobados: 0 });
+        assert.equal(activaciones.length, 0);
+    });
+});
