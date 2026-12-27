@@ -285,6 +285,23 @@
   .noma-hop, .noma-breathe, .noma-cheer { animation: none; }
 }
 
+/* Confeti al activarse el plan */
+.noma-confeti {
+  position: absolute;
+  top: -20px;
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  animation: noma-confeti 3s ease-in 2 both;
+}
+@keyframes noma-confeti {
+  0% { transform: translateY(0) rotate(0); }
+  100% { transform: translateY(110vh) rotate(620deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .noma-confeti { display: none; }
+}
+
 /* Nova dormida: en gris y con "Zzz" que suben y se desvanecen */
 .noma-dormido {
   filter: grayscale(1);

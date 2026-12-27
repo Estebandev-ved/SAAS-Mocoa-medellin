@@ -17,7 +17,8 @@ import PagoResultado from '../components/suscripcion/PagoResultado';
 import CancelarModal from '../components/suscripcion/CancelarModal';
 import { mensajeDeError } from '../components/suscripcion/format';
 import { esPlanCaja } from '../utils/planFeatures';
-import useAbrirCaja from '../hooks/useAbrirCaja';
+import usePagoEnCurso from '../hooks/usePagoEnCurso';
+import { ACTIVADO, REVISAR, anotarPago, leerPago, olvidarPago, seActivo } from '../utils/pagoEnCurso';
 
 const ORDEN = ['universitario', 'emprendedor', 'starter', 'professional', 'enterprise'];
 
@@ -35,8 +36,8 @@ function relacionCon(plan, sub) {
 export default function SuscripcionPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const { updateUser } = useAuth();
-  const { abrir: abrirCaja, abriendo: abriendoCaja } = useAbrirCaja();
+  const { user, updateUser } = useAuth();
+  const pagoEnCurso = usePagoEnCurso(user?.id);
 
   const [sub, setSub] = useState(null);
   const [uso, setUso] = useState(null);
@@ -49,7 +50,7 @@ export default function SuscripcionPage() {
   const [ocupado, setOcupado] = useState(false);
 
   const [cambio, setCambio] = useState(null); // { planId, info, cargando, error }
-  const [pago, setPago] = useState(null); // resultado al volver de la pasarela: { fase, planNombre, hasta }
+  const [pago, setPago] = useState(null); // resultado al volver de la pasarela: { fase }
   const [revisando, setRevisando] = useState(false);
   const [cancelando, setCancelando] = useState(false);
   const planesRef = useRef(null);
@@ -111,51 +112,50 @@ export default function SuscripcionPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params, sub, planes]);
 
-  // Regreso desde la pasarela (Efipay/Stripe). El plan lo activa el webhook, que puede tardar unos
-  // segundos (o no llegar en desarrollo local): con Efipay se le pregunta además el estado
-  // directo, y se vuelve a consultar hasta ver la suscripción activa. El resultado se cuenta con
-  // personajes (PagoResultado) en vez de un aviso que desaparece solo.
+  // Regreso desde la pasarela (Efipay/Stripe). Aquí solo se le cuenta que estamos confirmando: quien sigue el
+  // pago y celebra cuando el plan queda activo es PagoEnCurso (en el marco del panel), aunque tarde minutos.
   // Se procesa una sola vez por carga de página. NO depende de la limpieza del efecto: al borrar
-  // los parámetros de la URL (setParams) el efecto se vuelve a ejecutar y su limpieza cancelaba
-  // la verificación en curso, así que el resultado nunca llegaba a mostrarse.
+  // los parámetros de la URL (setParams) el efecto se vuelve a ejecutar.
   const retornoProcesado = useRef(false);
   useEffect(() => {
     const exito = params.get('success') === 'true';
     const cancelado = params.get('cancelled') === 'true';
-    if ((!exito && !cancelado) || retornoProcesado.current) return;
+    if ((!exito && !cancelado) || !user?.id || retornoProcesado.current) return;
     retornoProcesado.current = true;
     setParams({}, { replace: true });
 
     if (cancelado) {
+      olvidarPago();
       setPago({ fase: 'cancelado' });
       return;
     }
 
     setPago({ fase: 'verificando' });
-    (async () => {
-      for (let i = 0; i < 6; i += 1) {
-        if (i % 2 === 0) await api.post('/stripe/efipay/verificar').catch(() => {});
-        const s = await cargar();
-        if (s?.estado === 'activa') {
-          updateUser({ plan: s.plan });
-          setPago({ fase: 'exito', planNombre: s.plan_nombre, hasta: s.acceso_hasta || s.proximo_pago, conCaja: esPlanCaja(s.plan) });
-          return;
-        }
-        await new Promise((r) => setTimeout(r, 2000));
-      }
-      setPago((actual) => (actual?.fase === 'verificando' ? { fase: 'pendiente' } : actual));
-    })();
-  }, [params, setParams, cargar, updateUser]);
+    // Si volvió sin la anotación (pagó desde otro navegador o se borró), se anota para que se siga igual.
+    if (!leerPago(user.id)) anotarPago({ usuarioId: user.id });
+    setTimeout(() => setPago((actual) => (actual?.fase === 'verificando' ? { fase: 'pendiente' } : actual)), 8000);
+  }, [params, setParams, user?.id]);
+
+  // El plan quedó activo: se quita el cuadro de espera y se vuelven a cargar los datos de la pantalla.
+  useEffect(() => {
+    const alActivar = () => {
+      setPago(null);
+      setCambio(null);
+      cargar();
+    };
+    window.addEventListener(ACTIVADO, alActivar);
+    return () => window.removeEventListener(ACTIVADO, alActivar);
+  }, [cargar]);
 
   // "Revisar ahora" desde la pantalla de pago pendiente: una consulta directa a Efipay.
   async function revisarPago() {
     setRevisando(true);
     try {
+      const marca = leerPago(user?.id);
       await api.post('/stripe/efipay/verificar').catch(() => {});
       const s = await cargar();
-      if (s?.estado === 'activa') {
-        updateUser({ plan: s.plan });
-        setPago({ fase: 'exito', planNombre: s.plan_nombre, hasta: s.acceso_hasta || s.proximo_pago, conCaja: esPlanCaja(s.plan) });
+      if (marca && seActivo(marca, s)) {
+        window.dispatchEvent(new Event(REVISAR));
       } else {
         setToast({ type: 'error', message: 'Todavía no llega la confirmación. Sigue en camino; puedes revisar de nuevo en un momento.' });
       }
@@ -193,7 +193,8 @@ export default function SuscripcionPage() {
       } else {
         const { data } = await api.post('/stripe/checkout', { plan: planId });
         if (data.url) {
-          window.location.href = data.url; // Stripe real
+          anotarPago({ usuarioId: user?.id, plan: planId, planNombre: info.plan_destino?.nombre, antes: sub });
+          window.location.href = data.url; // Efipay o Stripe
           return;
         }
         updateUser({ plan: planId });
@@ -347,6 +348,7 @@ export default function SuscripcionPage() {
             error={cambio.error}
             modo={sub?.modo_pagos}
             enviando={ocupado}
+            pagoPendiente={!!pagoEnCurso}
             onConfirm={confirmarCambio}
             onClose={() => setCambio(null)}
             onVerificado={() => abrirCambio(cambio.planId)}
@@ -357,11 +359,6 @@ export default function SuscripcionPage() {
       {pago && (
         <PagoResultado
           fase={pago.fase}
-          planNombre={pago.planNombre}
-          hasta={pago.hasta}
-          conCaja={pago.conCaja}
-          onAbrirCaja={abrirCaja}
-          abriendoCaja={abriendoCaja}
           revisando={revisando}
           onRevisar={revisarPago}
           onElegirPlan={() => { setPago(null); irAPlanes(); }}

@@ -2,14 +2,21 @@
 
 ---
 
+## Avances 2026-12-26: aviso de espera y celebración al activarse el plan (subido)
+
+- [x] Antes de pagar, al volver y en cualquier pantalla del panel: la activación tarda entre 2 y 5 minutos, no pagar dos veces. Pasados 10 minutos cambia a "está tardando, escríbenos".
+- [x] Al quedar activo el plan: cuadro de celebración con confeti, aunque el cliente esté en otra pantalla o haya recargado. Antes, al subir de plan o renovar, decía "¡Listo!" con el plan viejo.
+- [x] Con un pago en camino se ocultan los letreros que invitan a pagar. Probado en el navegador con una API falsa (escritorio y celular) y build.
+- [x] Subir a la rama.
+
 ## Avances 2026-12-26: pago de $30.000 aprobado que la app no activó (publicado)
 
-Pago de suscripción del dueño aprobado a las 19:22 (ref. Efipay 795988, con verificación 3D Secure). No se activó ni apareció en el panel. **Causa sin confirmar.**
+Pago de suscripción del dueño aprobado a las 19:22 (ref. Efipay 795988). **Resuelto:** el log de Railway muestra que la revisión automática lo activó a las 19:25 (negocio 1, plan emprendedor); el panel admin se había mirado a las 19:23-19:24, antes de activar.
 
 - [x] La revisión automática completa con el detalle lo que la lista de Efipay no traiga, y el log dice por qué descarta cada suscripción.
-- [ ] Mirar en Railway (servicio API) la línea `[Efipay] Revisión automática` / `Falló la revisión automática`.
-- [ ] Mirar en Efipay → Documentación → Webhooks si hay aviso de esa suscripción (sin aviso = el plan no tiene webhook; los planes no se habían verificado).
-- [ ] No cancelar esa suscripción hasta comprobar que activa; después cancelarla si era prueba.
+- [x] Mirar el log de Railway.
+- [ ] No llegó ningún aviso (webhook) de Efipay por ese pago: poner la URL de aviso en los 5 planes de Efipay; así activa al instante.
+- [ ] Cancelar esa suscripción si era de prueba (cobra cada mes).
 
 ## Avances 2026-12-26: los pagos con Gmail con puntos no se reconocían (publicado)
 

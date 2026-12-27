@@ -1,8 +1,9 @@
-import { Check, Loader2, Lock, AlertTriangle } from 'lucide-react';
+import { Check, Clock, Loader2, Lock, AlertTriangle } from 'lucide-react';
 import Modal from './Modal';
 import Illustration, { Character } from '../Illustration';
 import { formatPrice } from './format';
 import VerificarUniversitario from './VerificarUniversitario';
+import { TIEMPO_ACTIVACION } from '../../utils/pagoEnCurso';
 
 const BTN_PRIMARIO =
   'h-12 px-6 rounded-xl bg-accent hover:bg-accent2 text-white text-base font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:cursor-not-allowed';
@@ -25,7 +26,11 @@ function NotaDePago({ modo, reiniciaCiclo }) {
           <span>El servicio empieza apenas se confirma el pago. Al pagar aceptas los <a href="/terminos" target="_blank" rel="noopener noreferrer" className="underline">términos</a>: los pagos no son reembolsables, salvo cobros duplicados, no autorizados o fallas nuestras.</span>
         </li>
         <li className="flex gap-2"><Check size={16} className="text-success mt-0.5 shrink-0" aria-hidden="true" />
-          <span>{reiniciaCiclo ? 'Tu mes se cuenta desde hoy con este pago.' : 'Tu plan se activa en cuanto Efipay confirma el pago.'}</span>
+          <span>{reiniciaCiclo ? 'Tu mes se cuenta desde hoy con este pago.' : 'Tu plan se activa solo, sin que tengas que hacer nada más.'}</span>
+        </li>
+        <li className="flex gap-2 rounded-xl bg-warn/15 border border-warn/40 px-3 py-2">
+          <Clock size={16} className="text-warn-text mt-0.5 shrink-0" aria-hidden="true" />
+          <span>Después de pagar, la activación tarda <strong>{TIEMPO_ACTIVACION}</strong> mientras el banco y nuestro servidor la confirman. Es normal: <strong>no pagues dos veces</strong>.</span>
         </li>
       </ul>
     );
@@ -44,7 +49,7 @@ function NotaDePago({ modo, reiniciaCiclo }) {
   return null;
 }
 
-export default function CheckoutModal({ info, cargando, error, modo, enviando, onConfirm, onClose, onVerificado }) {
+export default function CheckoutModal({ info, cargando, error, modo, enviando, pagoPendiente = false, onConfirm, onClose, onVerificado }) {
   const destino = info?.plan_destino;
   const sinPagos = info && modo === 'no_disponible';
   const hayBloqueo = !!(info && (info.bloqueos?.length || info.motivo_bloqueo));
@@ -59,7 +64,7 @@ export default function CheckoutModal({ info, cargando, error, modo, enviando, o
           <Illustration name="carga" size={112} alt="" />
           <p className="font-head text-lg font-bold text-text mt-5">Preparando tu pago seguro…</p>
           <p className="text-sm text-muted mt-1 max-w-xs">
-            {pasarela ? `En un momento te llevamos a ${pasarela} para que pagues.` : 'Un momento, estamos activando tu plan.'} No cierres esta ventana.
+            {pasarela ? `En un momento te llevamos a ${pasarela} para que pagues. Después, tu plan se activa ${TIEMPO_ACTIVACION}.` : 'Un momento, estamos activando tu plan.'} No cierres esta ventana.
           </p>
         </div>
       )}
@@ -118,6 +123,15 @@ export default function CheckoutModal({ info, cargando, error, modo, enviando, o
                       </li>
                     ))}
                   </ul>
+                </div>
+              )}
+
+              {pagoPendiente && (
+                <div className="flex items-start gap-3 rounded-xl border border-danger/40 bg-danger/5 px-4 py-3" role="alert">
+                  <AlertTriangle size={18} className="text-danger-text mt-0.5 shrink-0" aria-hidden="true" />
+                  <p className="text-sm text-danger-text">
+                    Ya tienes un pago en confirmación. <strong>Si ya pagaste, no vuelvas a pagar</strong>: se te cobraría dos veces.
+                  </p>
                 </div>
               )}
 

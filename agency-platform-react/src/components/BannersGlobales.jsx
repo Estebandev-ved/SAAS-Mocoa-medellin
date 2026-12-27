@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { CreditCard, X } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { usePedidosLive } from '../context/PedidosLiveContext'
+import usePagoEnCurso from '../hooks/usePagoEnCurso'
 
 // Franja superior del panel (el aviso de "sin conexión" es OfflineBanner):
 // - Suscripción vencida: letrero fijo, no se puede cerrar, con el pago por Efipay.
@@ -14,8 +15,10 @@ export default function BannersGlobales() {
   const navigate = useNavigate()
   const { alertaSuscripcion } = usePedidosLive()
   const [descartada, setDescartada] = useState(null) // el aviso descartado (uno nuevo vuelve a mostrarse)
+  const pagando = usePagoEnCurso(user?.id)
 
-  if (!user) return null
+  // Con un pago en camino no se invita a pagar otra vez (lo cuenta PagoEnCurso)
+  if (!user || pagando) return null
   const vencida = user.estado_suscripcion === 'vencida'
   const enPago = pathname === '/suscripcion' // ahí ya se ve el estado y los planes
   const mostrarVencida = vencida && !enPago

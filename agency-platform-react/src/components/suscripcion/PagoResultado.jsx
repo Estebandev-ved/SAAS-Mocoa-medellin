@@ -5,6 +5,7 @@ import OwnerAvatar from '../avatar/OwnerAvatar';
 import CheckBadge from '../CheckBadge';
 import { useAuth } from '../../context/AuthContext';
 import { formatDate } from './format';
+import { TIEMPO_ACTIVACION } from '../../utils/pagoEnCurso';
 
 const BTN_PRIMARIO =
   'h-11 px-6 rounded-xl bg-accent hover:bg-accent2 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:cursor-not-allowed';
@@ -21,25 +22,49 @@ function Escena({ children, sello = false }) {
   );
 }
 
+const COLORES = ['#E53935', '#FFB300', '#43A047', '#1E88E5', '#8E24AA'];
+
+// Lluvia de confeti encima del cuadro cuando el plan queda activo (con "movimiento reducido" no se dibuja).
+function Confeti() {
+  return (
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[60] overflow-hidden">
+      {Array.from({ length: 70 }, (_, i) => (
+        <span
+          key={i}
+          className="noma-confeti"
+          style={{
+            left: `${(i * 37) % 100}%`,
+            background: COLORES[i % COLORES.length],
+            animationDelay: `${(i % 14) * 0.13}s`,
+            animationDuration: `${2.4 + (i % 5) * 0.35}s`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
 // fase: 'verificando' | 'exito' | 'pendiente' | 'cancelado'
 export default function PagoResultado({ fase, planNombre, hasta, conCaja = false, onAbrirCaja, abriendoCaja = false, revisando, onRevisar, onElegirPlan, onClose }) {
   const { user } = useAuth();
 
   const titulos = {
     verificando: 'Confirmando tu pago',
-    exito: '¡Pago recibido!',
+    exito: '¡Tu plan ya está activo!',
     pendiente: 'Estamos confirmando tu pago',
     cancelado: 'No se completó el pago',
   };
 
   return (
+    <>
+    {fase === 'exito' && <Confeti />}
     <Modal titulo={titulos[fase]} onClose={onClose}>
       <div className="text-center pb-1" role="status" aria-live="polite">
         {fase === 'verificando' && (
           <>
             <Illustration name="carga" size={120} alt="" />
             <p className="font-head text-lg font-bold text-text mt-5">Confirmando tu pago con Efipay…</p>
-            <p className="text-sm text-muted mt-1 max-w-sm mx-auto">Suele tardar solo unos segundos. No cierres esta pantalla.</p>
+            <p className="text-sm text-muted mt-1 max-w-sm mx-auto">La activación tarda {TIEMPO_ACTIVACION}. No pagues otra vez.</p>
           </>
         )}
 
@@ -83,7 +108,8 @@ export default function PagoResultado({ fase, planNombre, hasta, conCaja = false
             </Escena>
             <p className="font-head text-xl font-bold text-text mt-6">Recibimos tu pago, lo estamos confirmando</p>
             <p className="text-sm text-muted mt-1 max-w-sm mx-auto">
-              A veces el banco tarda unos minutos. Tu plan se activa solo en cuanto llegue la confirmación,
+              Es normal que tarde <strong className="text-text">{TIEMPO_ACTIVACION}</strong>, mientras el banco y nuestro
+              servidor lo confirman. Tu plan se activa solo y te avisamos aquí:
               <strong className="text-text"> no tienes que pagar de nuevo</strong>.
             </p>
             <div className="mt-6 flex justify-center gap-3 flex-wrap">
@@ -114,5 +140,6 @@ export default function PagoResultado({ fase, planNombre, hasta, conCaja = false
         )}
       </div>
     </Modal>
+    </>
   );
 }
