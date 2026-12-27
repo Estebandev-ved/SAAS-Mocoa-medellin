@@ -2,12 +2,13 @@
 
 ---
 
-## Avances 2026-12-26: aviso de espera y celebración al activarse el plan (subido)
+## Avances 2026-12-26: aviso de espera y celebración al activarse el plan (publicado)
 
 - [x] Antes de pagar, al volver y en cualquier pantalla del panel: la activación tarda entre 2 y 5 minutos, no pagar dos veces. Pasados 10 minutos cambia a "está tardando, escríbenos".
 - [x] Al quedar activo el plan: cuadro de celebración con confeti, aunque el cliente esté en otra pantalla o haya recargado. Antes, al subir de plan o renovar, decía "¡Listo!" con el plan viejo.
 - [x] Con un pago en camino se ocultan los letreros que invitan a pagar. Probado en el navegador con una API falsa (escritorio y celular) y build.
 - [x] Subir a la rama.
+- [x] En Vercel: "Promote to Production" (commit 0778d2d); comprobado en el panel en vivo.
 
 ## Avances 2026-12-26: pago de $30.000 aprobado que la app no activó (publicado)
 
@@ -15,7 +16,8 @@ Pago de suscripción del dueño aprobado a las 19:22 (ref. Efipay 795988). **Res
 
 - [x] La revisión automática completa con el detalle lo que la lista de Efipay no traiga, y el log dice por qué descarta cada suscripción.
 - [x] Mirar el log de Railway.
-- [ ] No llegó ningún aviso (webhook) de Efipay por ese pago: poner la URL de aviso en los 5 planes de Efipay; así activa al instante.
+- [x] La app pone sola la dirección de aviso en los 5 planes al arrancar (`api/services/efipayPlanes.js`), porque el panel de Efipay no tiene dónde. Solo envía esa dirección y no pisa otra. Con pruebas (370).
+- [ ] Confirmar en el log de Railway `[Efipay] Aviso de pagos en los planes (...): {"puesta":5}`. Con el próximo pago debe salir `[Efipay] Aviso de Efipay: ...`; un `[AUDIT] POST /api/webhook/efipay 401` = revisar `EFIPAY_WEBHOOK_TOKEN`.
 - [ ] Cancelar esa suscripción si era de prueba (cobra cada mes).
 
 ## Avances 2026-12-26: los pagos con Gmail con puntos no se reconocían (publicado)

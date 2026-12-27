@@ -502,6 +502,8 @@ async function asignarSuscripcion(efipaySubId, negocioId) {
 async function manejarEvento(json, res) {
     try {
         const r = await procesarEvento(json);
+        // Así se ve en el log que Efipay sí está avisando (sin datos de quien paga).
+        console.log(`[Efipay] Aviso de Efipay: ${claveDeEvento(json)} -> ${r.resultado || r.ignorado || 'repetido'}`);
         res.json({ ok: true, ...r });
     } catch (error) {
         // 500 -> Efipay reintenta (hasta 7 veces en ~17 horas) y el evento no queda marcado como procesado.

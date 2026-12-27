@@ -29,7 +29,7 @@ function clasificarEstado(status) {
 }
 
 function firmaValida(firma, cuerpoCrudo) {
-    const secreto = process.env.EFIPAY_WEBHOOK_TOKEN;
+    const secreto = limpiar(process.env.EFIPAY_WEBHOOK_TOKEN);
     if (!secreto || !firma) return false;
     const esperada = crypto.createHmac('sha256', secreto).update(cuerpoCrudo).digest('hex');
     const a = Buffer.from(esperada);

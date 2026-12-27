@@ -98,6 +98,7 @@ async function tareasDeArranque() {
     const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
     if (email) await promoverAdmin(email);
     await diagnosticarEfipay();
+    await require('./services/efipayPlanes').asegurarAvisoEnPlanes();
 }
 
 module.exports = { tareasDeArranque };
