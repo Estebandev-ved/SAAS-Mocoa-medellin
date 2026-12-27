@@ -3,6 +3,7 @@ const db = require('../../db/config');
 const { isTokenBlacklisted } = require('./security');
 const { huellaPassword } = require('../services/passwordPolicy');
 const { esAdmin, RESPUESTA_SUSPENDIDA } = require('../services/suspension');
+const { esTokenDeSesion } = require('../services/tokenSesion');
 
 async function verificarAuth(req, res, next) {
     try {
@@ -38,6 +39,9 @@ async function verificarAuth(req, res, next) {
         }
 
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        if (!esTokenDeSesion(decoded)) {
+            return res.status(401).json({ error: 'Token inválido', codigo: 'TOKEN_INVALIDO' });
+        }
         
         const [negocios] = await db.execute(
             `SELECT id, nombre, email_dueno as email, plan, activo, suscripcion_activa, 

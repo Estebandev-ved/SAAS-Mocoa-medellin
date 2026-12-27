@@ -27,6 +27,18 @@ const path = require('path');
 const db = require('../../db/config');
 const { hasFeature } = require('../../config/planConfig');
 const orchestrator = require('../../instance-manager/agents/orchestrator');
+const { execFile, execFileSync } = require('child_process');
+const { verificarAuth } = require('../middleware/auth');
+const { verificarAdmin } = require('../middleware/admin');
+const { injectTenantId, checkFeature } = require('../middleware/tenant');
+
+// Twilio solo entra por sus webhooks (con firma). Lo demás gasta servidor y servicios de pago: exige sesión.
+const soloConBotDeVoz = [verificarAuth, injectTenantId, checkFeature('voiceBot')];
+
+// El idioma viaja hasta un programa externo: solo "es" o "es-CO".
+const idiomaSeguro = (valor) => (/^[a-z]{2}(-[A-Z]{2})?$/.test(String(valor ?? '')) ? String(valor) : 'es');
+
+const borrarSiExiste = (ruta) => { if (ruta) fs.rmSync(ruta, { force: true }); };
 
 // Twilio manda los webhooks como application/x-www-form-urlencoded — sin este
 // middleware req.body siempre llega vacío (bug real que tenía este archivo:
@@ -81,9 +93,12 @@ function construirUrlPublica(req) {
 function validarFirmaTwilio(req, res, next) {
     if (!VALIDAR_FIRMA_TWILIO) return next();
     if (!twilioLib || !TWILIO_AUTH_TOKEN) {
-        // Sin librería o sin auth token no hay forma de validar — se deja
-        // pasar para no tumbar el bot, pero queda registrado.
-        console.warn('[VoiceBot] Validación de firma omitida (falta el paquete twilio o TWILIO_AUTH_TOKEN)');
+        // Sin forma de validar, en producción no se atiende: cualquiera podría fingir llamadas y gastar IA.
+        if (process.env.NODE_ENV === 'production') {
+            console.error('[VoiceBot] Webhook rechazado: falta TWILIO_AUTH_TOKEN (o el paquete twilio) para validar la firma');
+            return res.status(403).send('Firma no verificable');
+        }
+        console.warn('[VoiceBot] Validación de firma omitida (solo fuera de producción)');
         return next();
     }
 
@@ -259,9 +274,12 @@ function twimlDespedida(mensaje) {
 // =============================================================================
 
 router.get('/audio/:fileName', async (req, res) => {
+    // Ruta pública (la usa Twilio): solo un nombre de archivo, nunca otra ruta del servicio interno.
+    const { fileName } = req.params;
+    if (/[\\/\x00-\x1f]|\.\./.test(fileName)) return res.status(400).send('Nombre no válido');
     try {
         const response = await axios.get(
-            `${CLONAR_VOZ_URL}/api/salidas/${req.params.fileName}`,
+            `${CLONAR_VOZ_URL}/api/salidas/${encodeURIComponent(fileName)}`,
             { responseType: 'stream', timeout: 15000 }
         );
         res.setHeader('Content-Type', response.headers['content-type'] || 'audio/wav');
@@ -281,11 +299,11 @@ function urlPublicaDeAudio(fileName) {
  * Convierte audio a formato WAV usando ffmpeg
  */
 async function convertToWav(inputPath) {
-    const outputPath = inputPath.replace(/\.[^.]+$/, '.wav');
+    // Los temporales de multer no tienen extensión: la salida no puede llamarse igual que la entrada.
+    const outputPath = `${inputPath}.wav`;
 
     return new Promise((resolve, reject) => {
-        const { exec } = require('child_process');
-        exec(`ffmpeg -y -i "${inputPath}" -ac 1 -ar 16000 -c:a pcm_s16le "${outputPath}"`,
+        execFile('ffmpeg', ['-y', '-i', inputPath, '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', outputPath],
             (error, stdout, stderr) => {
                 if (error) {
                     console.error('FFmpeg error:', stderr);
@@ -301,8 +319,9 @@ async function convertToWav(inputPath) {
 /**
  * Transcribe audio - Soporta múltiples proveedores STT
  */
-async function transcribeAudio(audioPath, language = 'es') {
+async function transcribeAudio(audioPath, idiomaPedido = 'es') {
     const provider = STT_PROVIDER;
+    const language = idiomaSeguro(idiomaPedido);
 
     console.log(`🎤 STT Provider: ${provider}`);
 
@@ -403,14 +422,11 @@ async function transcribeWithOpenAI(audioPath, language) {
  * Requiere: pip install openai-whisper
  */
 async function transcribeWithWhisperLocal(audioPath, language) {
-    const { execSync } = require('child_process');
-
+    // execFileSync pasa cada valor como argumento suelto: no hay consola que interprete ";", "&" o "|".
     try {
         const tempDir = path.dirname(audioPath);
 
-        const cmd = `whisper "${audioPath}" --language ${language} --model base --output_format txt --output_dir "${tempDir}"`;
-
-        execSync(cmd, {
+        execFileSync('whisper', [audioPath, '--language', language, '--model', 'base', '--output_format', 'txt', '--output_dir', tempDir], {
             timeout: 30000,
             encoding: 'utf-8',
             stdio: 'pipe'
@@ -437,14 +453,8 @@ async function transcribeWithWhisperLocal(audioPath, language) {
         console.error('Whisper local error:', error.message);
 
         try {
-            const pythonScript = `
-import whisper
-import sys
-model = whisper.load_model("base")
-result = model.transcribe("${audioPath}", language="${language}")
-print(result["text"])
-`;
-            const result = execSync(`python -c "${pythonScript}"`, {
+            const pythonScript = 'import sys, whisper\nprint(whisper.load_model("base").transcribe(sys.argv[1], language=sys.argv[2])["text"])';
+            const result = execFileSync('python', ['-c', pythonScript, audioPath, language], {
                 timeout: 45000,
                 encoding: 'utf-8',
                 stdio: 'pipe'
@@ -694,7 +704,7 @@ router.post('/status-callback', validarFirmaTwilio, async (req, res) => {
  * POST /api/voice/text-to-speech
  * API para generar audio de texto (para pruebas o uso manual)
  */
-router.post('/text-to-speech', async (req, res) => {
+router.post('/text-to-speech', soloConBotDeVoz, async (req, res) => {
     try {
         const { text, voiceId, language, temperature } = req.body;
 
@@ -717,7 +727,7 @@ router.post('/text-to-speech', async (req, res) => {
 
     } catch (error) {
         console.error('TTS error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'No se pudo generar el audio' });
     }
 });
 
@@ -725,23 +735,19 @@ router.post('/text-to-speech', async (req, res) => {
  * POST /api/voice/transcribe
  * Transcribe audio (STT)
  */
-router.post('/transcribe', upload.single('audio'), async (req, res) => {
+router.post('/transcribe', soloConBotDeVoz, upload.single('audio'), async (req, res) => {
+    let audioPath = null;
     try {
         if (!req.file) {
             return res.status(400).json({ error: 'Audio requerido' });
         }
 
-        let audioPath = req.file.path;
+        audioPath = req.file.path;
         if (!req.file.originalname.endsWith('.wav')) {
             audioPath = await convertToWav(req.file.path);
         }
 
-        const result = await transcribeAudio(audioPath, req.body.language || 'es');
-
-        fs.unlinkSync(req.file.path);
-        if (audioPath !== req.file.path) {
-            fs.unlinkSync(audioPath);
-        }
+        const result = await transcribeAudio(audioPath, req.body.language);
 
         res.json({
             success: true,
@@ -752,7 +758,10 @@ router.post('/transcribe', upload.single('audio'), async (req, res) => {
 
     } catch (error) {
         console.error('Transcription error:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'No se pudo transcribir el audio' });
+    } finally {
+        borrarSiExiste(req.file?.path);
+        borrarSiExiste(audioPath);
     }
 });
 
@@ -760,7 +769,7 @@ router.post('/transcribe', upload.single('audio'), async (req, res) => {
  * GET /api/voice/status
  * Estado del sistema de voz
  */
-router.get('/status', async (req, res) => {
+router.get('/status', verificarAuth, async (req, res) => {
     try {
         let clonarVozStatus = { online: false };
         try {
@@ -799,8 +808,7 @@ router.get('/status', async (req, res) => {
             case 'whisper_local':
             default:
                 try {
-                    const { execSync } = require('child_process');
-                    execSync('whisper --help', { stdio: 'pipe', timeout: 5000 });
+                    execFileSync('whisper', ['--help'], { stdio: 'pipe', timeout: 5000 });
                     sttStatus.configured = true;
                     sttStatus.info = 'Whisper local instalado';
                 } catch (e) {
@@ -825,7 +833,7 @@ router.get('/status', async (req, res) => {
 /**
  * GET /api/voice/voices
  */
-router.get('/voices', async (req, res) => {
+router.get('/voices', verificarAuth, async (req, res) => {
     try {
         const response = await axios.get(`${CLONAR_VOZ_URL}/api/voces`, { timeout: 5000 });
         res.json(response.data);
@@ -838,7 +846,7 @@ router.get('/voices', async (req, res) => {
  * POST /api/voice/voices
  * Crear nueva voz (subir audio de referencia)
  */
-router.post('/voices', upload.single('audio'), async (req, res) => {
+router.post('/voices', verificarAuth, verificarAdmin, upload.single('audio'), async (req, res) => {
     try {
         if (!req.file) {
             return res.status(400).json({ error: 'Audio requerido' });
@@ -863,13 +871,13 @@ router.post('/voices', upload.single('audio'), async (req, res) => {
             }
         );
 
-        fs.unlinkSync(req.file.path);
-
         res.json(response.data);
 
     } catch (error) {
         console.error('Error creating voice:', error);
-        res.status(500).json({ error: error.message });
+        res.status(500).json({ error: 'No se pudo crear la voz' });
+    } finally {
+        borrarSiExiste(req.file?.path);
     }
 });
 
@@ -880,8 +888,6 @@ router.post('/voices', upload.single('audio'), async (req, res) => {
 // Requiere auth de negocio (a diferencia de los webhooks de Twilio de
 // arriba, que se validan por firma, no por JWT).
 // =============================================================================
-
-const { verificarAuth } = require('../middleware/auth');
 
 router.get('/config', verificarAuth, async (req, res) => {
     try {
@@ -908,6 +914,15 @@ router.put('/config', verificarAuth, async (req, res) => {
             temperature, speed, max_call_duration, greeting_message,
             farewell_message, no_response_message,
         } = req.body;
+
+        const numero = String(twilio_phone_number || '').replace(/\D/g, '');
+        if (numero) {
+            const [ajenos] = await db.execute(
+                "SELECT negocio_id FROM voice_bot_config WHERE REPLACE(twilio_phone_number, '+', '') = ? AND negocio_id <> ? LIMIT 1",
+                [numero, negocioId]
+            );
+            if (ajenos.length > 0) return res.status(409).json({ error: 'Ese número ya está en uso en otra cuenta' });
+        }
 
         const [existentes] = await db.execute('SELECT id FROM voice_bot_config WHERE negocio_id = ?', [negocioId]);
 

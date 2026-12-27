@@ -92,8 +92,32 @@ const driverLoginRateLimit = rateLimit({
     ...storeCompartido('driver'),
     windowMs: 15 * 60 * 1000,
     max: 8,
-    keyGenerator: (req) => `${ipKeyGenerator(req.ip)}:${(req.body?.telefono || '').toString().slice(0, 20)}`,
+    // Solo los dígitos: con un espacio de más se saltaba el límite (MySQL sigue encontrando al domiciliario).
+    keyGenerator: (req) => `${ipKeyGenerator(req.ip)}:${(req.body?.telefono || '').toString().replace(/\D/g, '').slice(-10)}`,
     message: { error: 'Demasiados intentos de inicio de sesión. Espera 15 minutos.' },
+    standardHeaders: true,
+    legacyHeaders: false
+});
+
+// Código de entrega: son 4 dígitos, así que sin límite un domiciliario lo adivina y cierra pedidos que no llevó.
+const codigoEntregaRateLimit = rateLimit({
+    ...storeCompartido('entrega'),
+    windowMs: 15 * 60 * 1000,
+    max: 8,
+    skip: (req) => req.body?.estado !== 'entregado',
+    skipSuccessfulRequests: true,
+    keyGenerator: (req) => `domiciliario_${req.domiciliario.id}`,
+    message: { error: 'Demasiados códigos incorrectos. Espera 15 minutos o llama al negocio.' },
+    standardHeaders: true,
+    legacyHeaders: false
+});
+
+// Registro de cuentas: frena la creación en masa desde una misma conexión.
+const registroRateLimit = rateLimit({
+    ...storeCompartido('registro'),
+    windowMs: 60 * 60 * 1000,
+    max: 10,
+    message: { error: 'Demasiados registros desde esta conexión. Intenta de nuevo en una hora.' },
     standardHeaders: true,
     legacyHeaders: false
 });
@@ -268,6 +292,8 @@ module.exports = {
     passwordResetRateLimit,
     twoFactorRateLimit,
     driverLoginRateLimit,
+    codigoEntregaRateLimit,
+    registroRateLimit,
     botRateLimit,
     whatsappRateLimit,
     sanitizeInputs,

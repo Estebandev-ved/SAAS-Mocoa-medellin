@@ -1,5 +1,6 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
+const { esTokenDeSesion } = require('../services/tokenSesion');
 const crypto = require('crypto');
 const pool = require('../../db/config');
 const { sanitizeAvatar, parseAvatar } = require('../services/avatar');
@@ -15,7 +16,7 @@ const router = express.Router();
 const JWT_SECRET = process.env.JWT_SECRET;
 
 const { body, validationResult } = require('express-validator');
-const { loginRateLimit, passwordResetRateLimit, twoFactorRateLimit, sanitizeLog, blacklistToken, checkBlacklist } = require('../middleware/security');
+const { registroRateLimit, loginRateLimit, passwordResetRateLimit, twoFactorRateLimit, sanitizeLog, blacklistToken, checkBlacklist } = require('../middleware/security');
 
 function getClientIP(req) {
     return req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown';
@@ -149,7 +150,7 @@ async function leerAvatar(negocioId) {
     }
 }
 
-router.post('/registro', [
+router.post('/registro', registroRateLimit, [
     body('email_dueno').isEmail().withMessage('Debe ser un correo electrónico válido').normalizeEmail(),
     body('password').custom((v, { req }) => {
         const error = validarPassword(v, { email: req.body.email_dueno });
@@ -513,12 +514,13 @@ router.post('/logout', async (req, res) => {
         if (authHeader && authHeader.startsWith('Bearer ')) {
             const token = authHeader.substring(7);
             try {
-                const decoded = jwt.decode(token);
+                const decoded = jwt.verify(token, JWT_SECRET);
                 if (decoded && decoded.exp) {
                     await blacklistToken(token, decoded.exp);
                 }
             } catch (err) {
-                console.error('[Auth] Error al decodificar token para blacklist:', err);
+                // Token falso o ya vencido: no hay nada que revocar.
+                if (!['JsonWebTokenError', 'TokenExpiredError', 'NotBeforeError'].includes(err.name)) console.error('[Auth] No se pudo revocar el token:', err.message);
             }
         }
         res.json({ mensaje: 'Sesión cerrada' });
@@ -536,6 +538,7 @@ router.get('/verify', checkBlacklist, async (req, res) => {
 
         const token = authHeader.substring(7);
         const decoded = jwt.verify(token, JWT_SECRET);
+        if (!esTokenDeSesion(decoded)) return res.status(401).json({ error: 'Token inválido' });
 
         const [negocios] = await pool.query(
             'SELECT id, nombre, email_dueno, plan, color_principal, logo_url, onboarding_completado, trial_hasta, suscripcion_activa, rol, totp_activo, password, suspendido FROM negocios WHERE id = ?',

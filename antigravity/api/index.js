@@ -3,16 +3,18 @@ const cors = require('cors');
 const http = require('http');
 const { Server } = require('socket.io');
 const jwt = require('jsonwebtoken');
+const { salaDeSocket } = require('./services/tokenSesion');
 require('dotenv').config();
 
 // Fail-fast: sin estos secretos definidos, el server no debe arrancar.
-// El fallback anterior ('antigravity_secret_key' / 'secreto_interno_antigravity')
-// quedaba escrito en el código fuente — cualquiera con acceso al repo podía
+// Antes había un valor de respaldo escrito en el código fuente — cualquiera con acceso al repo podía
 // forjar tokens válidos si la variable de entorno real no estaba configurada.
 if (!process.env.JWT_SECRET || !process.env.SOCKET_SECRET) {
     console.error('[FATAL] Faltan JWT_SECRET y/o SOCKET_SECRET en las variables de entorno. El servidor no arranca sin ellos por seguridad.');
     process.exit(1);
 }
+
+require('./services/secretosPublicados').avisarSecretosPublicados();
 
 const {
     helmetConfig, 
@@ -160,13 +162,11 @@ app.use((req, res, next) => (req.path === '/api/productos/importar-foto' ? jsonG
 const multer = require('multer');
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
-app.post('/api/ocr/test', upload.single('imagen'), async (req, res) => {
-    // Este endpoint no pide autenticación y corre OCR (costo por llamada) sobre
-    // cualquier negocio_id que se le mande en el body. Desactivado en producción
-    // hasta que tenga auth propia; sigue disponible en desarrollo para pruebas.
-    if (process.env.NODE_ENV === 'production') {
-        return res.status(404).json({ error: 'Ruta no encontrada' });
-    }
+// Este endpoint no pide autenticación y corre OCR (costo por llamada) sobre cualquier negocio_id que
+// se le mande en el body. En producción se rechaza antes de recibir el archivo; en desarrollo sirve para pruebas.
+const soloDesarrollo = (req, res, next) => (process.env.NODE_ENV === 'production' ? res.status(404).json({ error: 'Ruta no encontrada' }) : next());
+
+app.post('/api/ocr/test', soloDesarrollo, upload.single('imagen'), async (req, res) => {
     try {
         const { verificarPagoConImagen } = require('../instance-manager/agents/gemini');
 
@@ -414,10 +414,11 @@ io.use(async (socket, next) => {
     
     if (token) {
         try {
-            const decoded = jwt.verify(token, JWT_SECRET);
-            socket.negocioId = decoded.negocio_id;
-            socket.join(`negocio_${decoded.negocio_id}`);
-            console.log(`[Socket] Cliente dashboard conectado: negocio_${decoded.negocio_id}`);
+            const destino = salaDeSocket(jwt.verify(token, JWT_SECRET));
+            if (!destino) return next(new Error('No autorizado'));
+            if (destino.negocioId) socket.negocioId = destino.negocioId;
+            socket.join(destino.sala);
+            console.log(`[Socket] Cliente conectado a ${destino.sala}`);
             return next();
         } catch (err) {
             console.log('[Socket] Token inválido:', err.message);
@@ -456,8 +457,7 @@ io.on('connection', (socket) => {
         });
 
         socket.on('domicilio_nuevo', (data) => {
-            const room = `negocio_${data.negocio_id}`;
-            io.to(room).emit('domicilio_nuevo', data);
+            io.to(`negocio_${data.negocio_id}`).to(`repartidores_${data.negocio_id}`).emit('domicilio_nuevo', data);
         });
 
         // Pedido con pago ya verificado ("tipo Rappi": hay dinero real, hay que

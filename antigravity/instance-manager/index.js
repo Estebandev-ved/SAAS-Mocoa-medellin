@@ -3,6 +3,7 @@ const express = require('express');
 const cors = require('cors');
 const instanceManager = require('./InstanceManager');
 const { exigirClaveInterna } = require('../db/claveInterna');
+require('../api/services/secretosPublicados').avisarSecretosPublicados();
 const { handleMessage } = require('./handlers/messageHandler');
 const monitor = require('./monitor');
 const { setSocketIO } = require('./socketEmitter');

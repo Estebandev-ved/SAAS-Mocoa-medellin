@@ -1,4 +1,5 @@
 const db = require('../../db/config');
+const { urlPublicaSegura } = require('../../api/services/flujos');
 
 // Catálogo con fotos: si el cliente o el bot nombran un producto que tiene
 // `imagen_url`, se le envía la foto con su precio (máx. 3 por respuesta y sin
@@ -12,7 +13,8 @@ const normalizar = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '
 function productosMencionados(productos, textos) {
     const t = normalizar(textos.join(' \n '));
     return productos
-        .filter((p) => p.imagen_url && /^https?:\/\//i.test(p.imagen_url))
+        // Web pública (http o https): así una foto nunca sirve para leer servicios internos del servidor.
+        .filter((p) => /^https?:\/\//i.test(p.imagen_url || '') && urlPublicaSegura(p.imagen_url.replace(/^http:/i, 'https:')))
         .filter((p) => {
             const nombre = normalizar(p.nombre).trim();
             return nombre.length >= 3 && t.includes(nombre);

@@ -99,23 +99,8 @@ router.post('/disconnect', verificarAuth, async (req, res) => {
     }
 });
 
-// Telegram webhook endpoint
-router.post('/webhook/:negocioId', async (req, res) => {
-    try {
-        const { negocioId } = req.params;
-        const update = req.body;
-
-        if (update.message) {
-            await handleTelegramMessage(negocioId, update.message);
-        }
-
-        res.json({ ok: true });
-
-    } catch (error) {
-        console.error('[Telegram] Webhook error:', error);
-        res.json({ ok: true });
-    }
-});
+// No hay webhook de Telegram: el bot consulta los mensajes él mismo (startTelegramPolling). La ruta que había
+// no comprobaba quién llamaba y dejaba fingir mensajes en el negocio de cualquiera.
 
 // Start polling for a business
 function startTelegramPolling(negocioId, botToken) {

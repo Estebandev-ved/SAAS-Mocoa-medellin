@@ -8,7 +8,7 @@ const db = require('../../db/config');
 const { verificarAuth } = require('../middleware/auth');
 const { isAutomationActive, yaSeNotifico, registrarNotificacion, enviarEncuestaSiCorresponde } = require('../services/automationsService');
 const { calcularCondicionesDomicilio } = require('../../instance-manager/services/domicilioTarifa');
-const { driverLoginRateLimit } = require('../middleware/security');
+const { driverLoginRateLimit, codigoEntregaRateLimit } = require('../middleware/security');
 const eta = require('../services/eta');
 
 // Domicilios a los que ya se les avisó "ya casi llega" en este proceso (evita avisos dobles por pings simultáneos;
@@ -104,7 +104,15 @@ function generarTokenDomiciliario(domiciliario) {
     );
 }
 
-function verificarAuthDomiciliario(req, res, next) {
+// Lo que nunca sale hacia el domiciliario: con el código cerraría la entrega sin ver al cliente, y con el
+// enlace de seguimiento lo leería (y podría calificarse a sí mismo).
+function paraDomiciliario(fila) {
+    if (!fila) return fila;
+    const { codigo_confirmacion, tracking_token, ...resto } = fila;
+    return resto;
+}
+
+async function verificarAuthDomiciliario(req, res, next) {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
         return res.status(401).json({ error: 'Token requerido', codigo: 'SIN_TOKEN' });
@@ -113,6 +121,11 @@ function verificarAuthDomiciliario(req, res, next) {
         const decoded = jwt.verify(authHeader.substring(7), JWT_SECRET);
         if (decoded.tipo !== 'domiciliario') {
             return res.status(403).json({ error: 'No autorizado', codigo: 'TIPO_INVALIDO' });
+        }
+        // Dar de baja a un domiciliario le corta el acceso de inmediato, sin esperar a que venza el token.
+        const [filas] = await db.execute('SELECT activo, negocio_id FROM domiciliarios WHERE id = ?', [decoded.id]);
+        if (!filas[0]?.activo || filas[0].negocio_id !== decoded.negocio_id) {
+            return res.status(401).json({ error: 'Tu acceso fue desactivado', codigo: 'ACCESO_DESACTIVADO' });
         }
         req.domiciliario = decoded;
         next();
@@ -683,7 +696,7 @@ router.get('/driver/orders', verificarAuthDomiciliario, async (req, res) => {
             success: true,
             data: {
                 pendientes: pendientes.map(normalizarRuta),
-                mi_entrega: normalizarRuta(miEntrega[0]) || null
+                mi_entrega: paraDomiciliario(normalizarRuta(miEntrega[0])) || null
             }
         });
     } catch (error) {
@@ -751,14 +764,14 @@ router.post('/driver/accept', verificarAuthDomiciliario, async (req, res) => {
             }
         } catch (e) {}
 
-        res.json({ success: true, message: 'Domicilio aceptado', data: domActualizado[0] });
+        res.json({ success: true, message: 'Domicilio aceptado', data: paraDomiciliario(domActualizado[0]) });
     } catch (error) {
         console.error('[Domicilios] Error accepting:', error);
         res.status(500).json({ error: 'Error al aceptar domicilio' });
     }
 });
 
-router.post('/driver/update-status', verificarAuthDomiciliario, async (req, res) => {
+router.post('/driver/update-status', verificarAuthDomiciliario, codigoEntregaRateLimit, async (req, res) => {
     try {
         const { domicilio_id, estado, codigo_confirmacion } = req.body;
 
