@@ -87,7 +87,7 @@ function baseFalsa({ negocios = [], enlaces = [], intentos = [] } = {}) {
             return [e ? [e] : []];
         }
         if (sql.includes('FROM negocios WHERE LOWER(email_dueno)')) {
-            return [negocios.filter((n) => n.email.toLowerCase() === params[0]).map((n) => ({ id: n.id }))];
+            return [negocios.filter((n) => params.includes(n.email.toLowerCase())).map((n) => ({ id: n.id }))];
         }
         if (sql.includes('FROM pagos_efipay') && sql.includes('SELECT DISTINCT')) return [intentos.map((id) => ({ negocio_id: id }))];
         if (sql.includes('SELECT efipay_sub_id FROM suscripciones_efipay')) {
@@ -349,6 +349,8 @@ async function conEfipay({ lista, cobros = [{ approved: 1 }], negocios = [{ id: 
     axios.get = async (url) => {
         if (url.endsWith('/transaction-history')) return { data: { data: cobros } };
         if (url.endsWith('/invoices')) return { data: { data: [] } };
+        const uno = lista.find((x) => url.endsWith(`/subscriptions/subscription/${x.id}`));
+        if (uno) return { data: { data: uno.detalle || uno } };
         return { data: { data: lista } };
     };
     const activar = billing.activarPlan;
@@ -457,5 +459,35 @@ test('sin webhook, la revisión automática también activa el plan de prueba', 
             assert.equal((await s.conciliarSuscripciones()).activadas, 1);
             assert.equal(activaciones[0][1], 'emprendedor');
         });
+    });
+});
+
+// ===== Gmail con puntos: el registro los guarda sin puntos y Efipay no =====
+
+test('un pago de Gmail escrito con puntos se reconoce por webhook, revisión automática y "Revisar ahora"', async () => {
+    const negocios = [{ id: 7, email: 'anaruiz@gmail.com' }];
+    const lista = [DE_EFIPAY({ subscriber: { email: 'Ana.Ruiz+noma@gmail.com' } })];
+    for (const revisar of [() => s.conciliarSuscripciones(), () => s.verificarSuscripciones(7)]) {
+        await conEfipay({ lista, negocios }, async ({ activaciones }) => {
+            await revisar();
+            assert.equal(activaciones.length, 1);
+            assert.equal(activaciones[0][0], 7);
+        });
+    }
+    const { restaurar } = baseFalsa({ negocios });
+    const original = billing.activarPlan;
+    const hechas = [];
+    billing.activarPlan = async (...args) => { hechas.push(args); return {}; };
+    try {
+        await s.procesarEvento(EVENTO('new', SUB({ subscriber: { email: 'ana.ruiz@gmail.com' } }), COBRO_OK));
+        assert.equal(hechas[0]?.[0], 7);
+    } finally { billing.activarPlan = original; restaurar(); }
+});
+
+test('si la lista de Efipay viene incompleta, se completa con el detalle y se activa igual', async () => {
+    const lista = [{ id: 'sub-1', status: 'activa', detalle: DE_EFIPAY({ subscription_plan_id: undefined, plan: { id: PLANS.emprendedor.efipayPlanId } }) }];
+    await conEfipay({ lista }, async ({ activaciones }) => {
+        assert.deepEqual(await s.conciliarSuscripciones(), { revisadas: 1, activadas: 1 });
+        assert.equal(activaciones[0][1], 'emprendedor');
     });
 });

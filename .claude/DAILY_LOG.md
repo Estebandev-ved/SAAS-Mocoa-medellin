@@ -2,6 +2,22 @@
 
 ---
 
+## Avances 2026-12-26: pago de $30.000 aprobado que la app no activó (publicado)
+
+Pago de suscripción del dueño aprobado a las 19:22 (ref. Efipay 795988, con verificación 3D Secure). No se activó ni apareció en el panel. **Causa sin confirmar.**
+
+- [x] La revisión automática completa con el detalle lo que la lista de Efipay no traiga, y el log dice por qué descarta cada suscripción.
+- [ ] Mirar en Railway (servicio API) la línea `[Efipay] Revisión automática` / `Falló la revisión automática`.
+- [ ] Mirar en Efipay → Documentación → Webhooks si hay aviso de esa suscripción (sin aviso = el plan no tiene webhook; los planes no se habían verificado).
+- [ ] No cancelar esa suscripción hasta comprobar que activa; después cancelarla si era prueba.
+
+## Avances 2026-12-26: los pagos con Gmail con puntos no se reconocían (publicado)
+
+El registro guarda los Gmail sin puntos ni "+algo" (`normalizeEmail`) y Efipay devuelve el correo como se escribió al pagar, así que no cruzaban. Puede explicar pagos que quedaron pendientes; no confirmado con un cliente real.
+
+- [x] `efipaySuscripcion.js` compara los correos en la misma forma (webhook, revisión automática y "Revisar ahora"). Con pruebas.
+- [x] Publicar.
+
 ## Avances 2026-12-26: plan de prueba de $1.000 para la suscripción (publicado)
 
 Un cliente tuvo 4 cobros de suscripción rechazados (MasterCard, 11:26 a 11:33) con "400 Fallo personalizado" en la página de Efipay. Se descartó el pago de un solo mes: el dueño quiere solo cobro mensual.

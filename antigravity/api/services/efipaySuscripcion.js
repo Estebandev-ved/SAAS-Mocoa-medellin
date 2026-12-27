@@ -15,6 +15,7 @@ const db = require('../../db/config');
 const billing = require('./billing');
 const efipay = require('./efipay');
 const { getPlan, getPlanPorEfipayId } = require('../../config/planConfig');
+const validator = require('validator');
 
 const PREFIJO_INTENTO = 'NOMA-SUB-';
 const HORA = 3600000;
@@ -198,7 +199,7 @@ async function resolverNegocio(sub, planId, { conciliacion = false, soloCorreo =
     const correo = String(sub.subscriber?.email || '').trim().toLowerCase();
     if (correo) {
         const [porCorreo] = await db.execute(
-            "SELECT id FROM negocios WHERE LOWER(email_dueno) = ? AND activo = 1 AND rol = 'negocio'", [correo]
+            "SELECT id FROM negocios WHERE LOWER(email_dueno) IN (?, ?) AND activo = 1 AND rol = 'negocio'", [correo, canonico(correo)]
         );
         if (porCorreo.length === 1) return { negocioId: porCorreo[0].id, enlace: null };
     }
@@ -516,8 +517,32 @@ async function consultar(ruta, params) {
     return data;
 }
 
-const comoLista = (data) => (Array.isArray(data) ? data : (data?.data || data?.subscriptions || []));
+const comoLista = (data) => [data, data?.data, data?.subscriptions, data?.data?.data, data?.subscriptions?.data].find(Array.isArray) || [];
+const vigente = (s) => ['activa', 'trial'].includes(String(s.status || '').toLowerCase());
+
+// Efipay no documenta qué campos trae su lista: lo que falte se completa con el detalle de la suscripción.
+async function completar(s) {
+    const falta = !(s.subscription_plan_id && s.ends_at && s.created_at && s.subscriber?.email);
+    if (!falta || (s.status && !vigente(s))) return s;
+    const data = await consultar(rutaDe(s.id), { 'expand[]': 'subscriber' });
+    const detalle = data?.data || data?.subscription || data;
+    return { ...s, ...detalle, subscription_plan_id: detalle?.subscription_plan_id || detalle?.plan?.id || s.subscription_plan_id };
+}
+
+// Por qué una suscripción de la lista no se aplica (para que el log lo diga); null si sí aplica.
+function descarte(s) {
+    if (!vigente(s)) return `estado_${String(s.status || 'vacio').toLowerCase()}`;
+    if (!planDe(s)) return 'plan_desconocido';
+    if (s.canceled || s.cancel_at_period_end) return 'cancelada';
+    return s.ends_at ? null : 'sin_fecha_de_fin';
+}
 const minusculas = (correo) => String(correo || '').trim().toLowerCase();
+// El registro guarda los Gmail sin puntos ni "+algo" (normalizeEmail) y Efipay los devuelve como se escribieron
+// al pagar: para cruzarlos hay que ponerlos en la misma forma.
+const canonico = (correo) => {
+    const c = minusculas(correo);
+    return (c && validator.normalizeEmail(c)) || c;
+};
 const rutaDe = (subId) => `/subscriptions/subscription/${encodeURIComponent(subId)}`;
 
 async function listarSuscripciones(params) {
@@ -555,7 +580,6 @@ async function tieneCobroAprobado(sub, { renovacion }) {
 }
 
 const planDe = (s) => getPlanPorEfipayId(s.subscription_plan_id || s.plan?.id);
-const aplicable = (s) => !!(planDe(s) && ['activa', 'trial'].includes(s.status) && !s.canceled && !s.cancel_at_period_end && s.ends_at);
 
 // Aplica el cobro de una suscripción leída de Efipay, si aún no está en la app. Devuelve 'activado' o por qué no.
 async function aplicarSiPagada(s, correo) {
@@ -594,11 +618,18 @@ async function aplicarSiPagada(s, correo) {
 async function aplicarLista(lista) {
     const vigentes = new Set();
     const conteo = {};
-    for (const s of lista.filter(aplicable)) {
+    for (const cruda of lista) {
         let resultado;
+        let s = cruda;
         try {
+            s = await completar(cruda);
+            const motivo = descarte(s);
+            if (motivo) {
+                conteo[motivo] = (conteo[motivo] || 0) + 1;
+                continue;
+            }
             const correo = await correoDe(s);
-            const quien = minusculas(correo) || String(s.subscriber_id || s.id);
+            const quien = canonico(correo) || String(s.subscriber_id || s.id);
             if (vigentes.has(quien)) {
                 resultado = 'repetida';
                 await avisos.suscripcionRepetida(s, correo);
@@ -637,14 +668,16 @@ async function conciliarSuscripciones() {
 // Al volver del checkout o al pulsar "Revisar ahora": solo las suscripciones del correo del dueño.
 async function verificarSuscripciones(negocioId) {
     const [[n]] = await db.execute('SELECT email_dueno FROM negocios WHERE id = ?', [negocioId]);
-    const correo = minusculas(n?.email_dueno);
+    const correo = canonico(n?.email_dueno);
     if (!correo) return { revisados: 0, aprobados: 0 };
 
     try {
         // El filtro de Efipay es por coincidencia parcial ("ana@x.co" también trae "juliana@x.co"): se exige igual.
+        // Con Gmail no se filtra: allá puede estar escrito con puntos y el filtro no lo encontraría.
+        const filtro = correo.endsWith('@gmail.com') ? {} : { 'filter[email]': correo };
         const suyas = [];
-        for (const s of await listarSuscripciones({ 'filter[email]': correo })) {
-            if (minusculas(await correoDe(s)) === correo) suyas.push(s);
+        for (const s of await listarSuscripciones(filtro)) {
+            if (canonico(await correoDe(s)) === correo) suyas.push(s);
         }
         const conteo = await aplicarLista(suyas);
         return { revisados: suyas.length, aprobados: conteo.activado || 0 };
